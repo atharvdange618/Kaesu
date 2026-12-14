@@ -73,6 +73,16 @@ export interface Expense {
   happenedOn: string;
 }
 
+export interface CreatedInvite {
+  code: string;
+  url: string;
+}
+
+export interface JoinedLedger {
+  id: string;
+  name: string;
+}
+
 export interface KaesuApi {
   syncUser(): Promise<SyncedUser>;
   listLedgers(): Promise<LedgerSummary[]>;
@@ -80,6 +90,8 @@ export interface KaesuApi {
   getLedger(ledgerId: string): Promise<{ ledger: LedgerDetail; members: LedgerMember[] }>;
   getBalances(ledgerId: string): Promise<LedgerBalances>;
   getExpenses(ledgerId: string): Promise<Expense[]>;
+  createInvite(ledgerId: string): Promise<CreatedInvite>;
+  acceptInvite(code: string): Promise<JoinedLedger>;
 }
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
@@ -320,6 +332,30 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
           toUserId: stringField(transfer, 'toUserId', 200),
           amountPaise: numberField(transfer, 'amountPaise', 200),
         })),
+      };
+    },
+
+    async createInvite(ledgerId: string): Promise<CreatedInvite> {
+      const body = await request(`/ledgers/${encodeURIComponent(ledgerId)}/invites`, {
+        method: 'POST',
+      });
+      const record = body as Record<string, unknown>;
+      return {
+        code: stringField(record, 'code', 201),
+        url: stringField(record, 'url', 201),
+      };
+    },
+
+    async acceptInvite(code: string): Promise<JoinedLedger> {
+      const body = await request('/invites/accept', {
+        method: 'POST',
+        body: JSON.stringify({ code }),
+      });
+      const record = body as Record<string, unknown>;
+      const ledger = recordField(record, 'ledger', 201);
+      return {
+        id: stringField(ledger, 'id', 201),
+        name: stringField(ledger, 'name', 201),
       };
     },
 

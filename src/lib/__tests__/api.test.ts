@@ -150,6 +150,42 @@ describe('api client', () => {
     expect((error as ApiClientError).message).toContain('Could not reach the server');
   });
 
+  it('creates an invite and returns the join link', async () => {
+    const { client, calls } = makeClient(() =>
+      Promise.resolve(
+        jsonResponse(201, { code: 'invite-code-123', url: 'kaesu://join/invite-code-123' }),
+      ),
+    );
+
+    const invite = await client.createInvite('ledger 1');
+
+    expect(invite).toEqual({ code: 'invite-code-123', url: 'kaesu://join/invite-code-123' });
+    expect(calls[0]?.url).toBe('http://api.test/ledgers/ledger%201/invites');
+    expect(calls[0]?.init?.method).toBe('POST');
+  });
+
+  it('accepts an invite and returns the joined ledger', async () => {
+    const { client, calls } = makeClient(() =>
+      Promise.resolve(jsonResponse(201, { ledger: { id: 'l9', name: 'Flat 402' } })),
+    );
+
+    const ledger = await client.acceptInvite('invite-code-123');
+
+    expect(ledger).toEqual({ id: 'l9', name: 'Flat 402' });
+    expect(calls[0]?.url).toBe('http://api.test/invites/accept');
+    expect(calls[0]?.init?.body).toBe(JSON.stringify({ code: 'invite-code-123' }));
+  });
+
+  it('surfaces the already-member conflict on accept', async () => {
+    const { client } = makeClient(() =>
+      Promise.resolve(jsonResponse(409, { error: 'Already a member of this ledger' })),
+    );
+
+    await expect(client.acceptInvite('invite-code-123')).rejects.toEqual(
+      new ApiClientError(409, 'Already a member of this ledger'),
+    );
+  });
+
   it('rejects a success reply with the wrong shape', async () => {
     const { client } = makeClient(() => Promise.resolve(jsonResponse(200, { ledgers: 'nope' })));
 
