@@ -312,7 +312,7 @@ function HomeScreen() {
             accessibilityRole="button"
             accessibilityLabel="Join a ledger with a code"
             hitSlop={8}
-            onPress={() => router.push('/join' as Href)}
+            onPress={() => router.push('/join')}
             style={styles.signOutButton}
           >
             <Text style={styles.signOutText}>Join a ledger with a code</Text>
@@ -484,9 +484,24 @@ function HomeScreen() {
                 <Text style={styles.cardText}>
                   {labelOf(transfer.fromUserId)} pays {labelOf(transfer.toUserId).toLowerCase()}
                 </Text>
-                <Text style={[styles.cardAmount, { color: amountColor }]}>
-                  {formatPaise(transfer.amountPaise)}
-                </Text>
+                <View style={styles.transferRight}>
+                  <Text style={[styles.cardAmount, { color: amountColor }]}>
+                    {formatPaise(transfer.amountPaise)}
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Settle ${formatPaise(transfer.amountPaise)} from ${nameOf(transfer.fromUserId)} to ${nameOf(transfer.toUserId)}`}
+                    hitSlop={4}
+                    onPress={() =>
+                      router.push(
+                        `/settlements/new?ledgerId=${encodeURIComponent(data.ledger.id)}&fromId=${encodeURIComponent(transfer.fromUserId)}&toId=${encodeURIComponent(transfer.toUserId)}&amountPaise=${transfer.amountPaise}` as Href,
+                      )
+                    }
+                    style={({ pressed }) => [styles.settleButton, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.settleButtonText}>Settle</Text>
+                  </Pressable>
+                </View>
               </View>
             );
           })
@@ -761,6 +776,24 @@ const styles = StyleSheet.create({
   cardAmount: {
     fontSize: fontSize.body,
     fontVariant: ['tabular-nums'],
+    fontWeight: '700',
+  },
+  transferRight: {
+    alignItems: 'flex-end',
+    gap: spacing.xs,
+  },
+  settleButton: {
+    alignItems: 'center',
+    borderColor: colors.accent,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+  },
+  settleButtonText: {
+    color: colors.accent,
+    fontSize: fontSize.body,
     fontWeight: '700',
   },
   expenseCard: {
