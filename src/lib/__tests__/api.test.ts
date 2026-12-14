@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { ApiClientError, createApiClient, resolveApiBaseUrl } from '../api';
+import {
+  ApiClientError,
+  createApiClient,
+  resolveApiBaseUrl,
+  resolveLedgerSelection,
+  type LedgerSummary,
+} from '../api';
 import { labelOfCategory } from '../categories';
 
 interface CapturedCall {
@@ -219,6 +225,29 @@ describe('api client', () => {
     const { client } = makeClient(() => Promise.resolve(jsonResponse(200, { ledgers: 'nope' })));
 
     await expect(client.listLedgers()).rejects.toBeInstanceOf(ApiClientError);
+  });
+});
+
+describe('resolveLedgerSelection', () => {
+  const ledgers: LedgerSummary[] = [
+    { id: 'former-1', name: 'Old flat', status: 'former', memberCount: 3 },
+    { id: 'active-1', name: 'Flat 402', status: 'active', memberCount: 4 },
+    { id: 'active-2', name: 'Weekend flat', status: 'active', memberCount: 2 },
+  ];
+
+  it('keeps the stored ledger, even a former one', () => {
+    expect(resolveLedgerSelection(ledgers, 'active-2')?.id).toBe('active-2');
+    expect(resolveLedgerSelection(ledgers, 'former-1')?.id).toBe('former-1');
+  });
+
+  it('falls back to the first active ledger for a stale or missing choice', () => {
+    expect(resolveLedgerSelection(ledgers, 'gone')?.id).toBe('active-1');
+    expect(resolveLedgerSelection(ledgers, null)?.id).toBe('active-1');
+  });
+
+  it('falls back to the first ledger when none are active, and null when there are none', () => {
+    expect(resolveLedgerSelection([ledgers[0]], null)?.id).toBe('former-1');
+    expect(resolveLedgerSelection([], 'anything')).toBeNull();
   });
 });
 

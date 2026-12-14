@@ -124,6 +124,23 @@ export function resolveApiBaseUrl(explicit: string | undefined, os: string): str
   return os === 'android' ? 'http://10.0.2.2:3001' : 'http://localhost:3001';
 }
 
+/**
+ * Which ledger home opens on: the stored choice when it is still in the
+ * list, else the first active ledger, else the first ledger at all.
+ */
+export function resolveLedgerSelection(
+  ledgers: readonly LedgerSummary[],
+  storedId: string | null,
+): LedgerSummary | null {
+  if (storedId) {
+    const stored = ledgers.find((ledger) => ledger.id === storedId);
+    if (stored) {
+      return stored;
+    }
+  }
+  return ledgers.find((ledger) => ledger.status === 'active') ?? ledgers[0] ?? null;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
