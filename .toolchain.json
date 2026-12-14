@@ -3,7 +3,7 @@
   "entries": {
     ".editorconfig": "a91f1b150e3e82830fb1b4e16a9ef470daf5d71f9e1935a80fdceda8f3bccb8b",
     ".husky/commit-msg": "0b97e45cdc2330ded97667b6c4e9498488e18f1786458d5f583d5a9227ee5791",
-    ".husky/pre-commit": "e5a5557e8b870c3db5e1c6fb75eec5fb69a780b48c2a72a23f9cace8ebf3dd05",
+    ".husky/pre-commit": "b1e2b99d4345171a1c1df73ee9520fec7c3067379a3a9e096cac277324b9f316",
     ".oxlintrc.json#$schema": "daa0d0c008cf1fd812147241a39a513ab7273c5846a0319101a8a1d20d2894e4",
     ".oxlintrc.json#categories": "17d6cbcc26ee281a870a4cf699da019addfe9483b4dcb6a72244af9a39cb5870",
     ".oxlintrc.json#ignorePatterns.**/*.config.*": "429846c930b88c99997934db9c56a11d40b101f8bcc7f0b68b5c44676a028ae7",

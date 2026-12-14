@@ -1,0 +1,15 @@
+.git
+.env
+.env.*
+!.env.example
+node_modules
+server/node_modules
+server/dist
+server/data
+dist
+.expo
+android
+ios
+*.db
+*.db-shm
+*.db-wal

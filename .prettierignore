@@ -7,3 +7,4 @@ build
 *.log
 pnpm-lock.yaml
 coverage
+server/src/db/migrations/meta

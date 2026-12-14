@@ -12,7 +12,8 @@
     "**/*.config.*",
     "**/components/ui/**",
     "**/.env*",
-    "**/.expo/**"
+    "**/.expo/**",
+    "**/server/**"
   ],
   "options": {
     "typeAware": true

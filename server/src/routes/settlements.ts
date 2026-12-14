@@ -1,0 +1,85 @@
+import { and, desc, eq, isNull } from 'drizzle-orm';
+import { Router } from 'express';
+import { z } from 'zod';
+
+import { getUserId } from '../auth/auth.js';
+import type { Db } from '../db/client.js';
+import { settlements } from '../db/schema.js';
+import { ApiError, asyncHandler } from '../lib/errors.js';
+import { newId } from '../lib/ids.js';
+import { amountPaiseSchema, dateStringSchema, userIdSchema } from '../lib/validate.js';
+import {
+  assertLedgerMembers,
+  getLedgerIdParam,
+  requireLedgerMember,
+} from '../services/ledger-access.js';
+
+const createSettlementSchema = z
+  .object({
+    fromUserId: userIdSchema,
+    toUserId: userIdSchema,
+    amountPaise: amountPaiseSchema,
+    paidOn: dateStringSchema,
+    note: z.string().trim().max(280).default(''),
+    utr: z.string().trim().min(1).max(64).optional(),
+  })
+  .refine((value) => value.fromUserId !== value.toUserId, {
+    message: 'fromUserId and toUserId must differ',
+    path: ['toUserId'],
+  });
+
+export function createSettlementRouter(db: Db): Router {
+  const router = Router();
+
+  router.post(
+    '/:ledgerId/settlements',
+    asyncHandler(async (req, res) => {
+      const userId = getUserId(req);
+      const ledgerId = getLedgerIdParam(req);
+      const input = createSettlementSchema.parse(req.body);
+
+      // Any active member may record; a former member may only record their own payment.
+      const actor = requireLedgerMember(db, ledgerId, userId);
+      const actorIsParty = userId === input.fromUserId || userId === input.toUserId;
+      if (actor.status !== 'active' && !actorIsParty) {
+        throw new ApiError(403, 'Former members can only record their own settlements');
+      }
+      assertLedgerMembers(db, ledgerId, [input.fromUserId, input.toUserId]);
+
+      const settlementId = newId();
+      db.insert(settlements)
+        .values({
+          id: settlementId,
+          ledgerId,
+          fromUserId: input.fromUserId,
+          toUserId: input.toUserId,
+          amountPaise: input.amountPaise,
+          paidOn: input.paidOn,
+          note: input.note,
+          utr: input.utr ?? null,
+          recordedById: userId,
+        })
+        .run();
+
+      res.status(201).json({ id: settlementId });
+    }),
+  );
+
+  router.get(
+    '/:ledgerId/settlements',
+    asyncHandler(async (req, res) => {
+      const userId = getUserId(req);
+      const ledgerId = getLedgerIdParam(req);
+      requireLedgerMember(db, ledgerId, userId);
+      const rows = db
+        .select()
+        .from(settlements)
+        .where(and(eq(settlements.ledgerId, ledgerId), isNull(settlements.deletedAt)))
+        .orderBy(desc(settlements.paidOn), desc(settlements.createdAt))
+        .all();
+      res.json({ settlements: rows });
+    }),
+  );
+
+  return router;
+}
