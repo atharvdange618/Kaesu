@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import {
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   Share,
   StyleSheet,
@@ -82,6 +83,7 @@ function HomeScreen() {
 
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const [newLedgerName, setNewLedgerName] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -135,11 +137,17 @@ function HomeScreen() {
       }
     };
 
-    void load().catch((error: unknown) => {
-      if (!cancelled) {
-        setState({ kind: 'error', message: loadErrorMessage(error) });
-      }
-    });
+    void load()
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setState({ kind: 'error', message: loadErrorMessage(error) });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setRefreshing(false);
+        }
+      });
 
     return () => {
       cancelled = true;
@@ -235,6 +243,11 @@ function HomeScreen() {
     void signOut().catch((error: unknown) => {
       console.error('Sign out failed', error);
     });
+  };
+
+  const handleRefresh = (): void => {
+    setRefreshing(true);
+    setAttempt((value) => value + 1);
   };
 
   if (state.kind === 'loading') {
@@ -337,7 +350,18 @@ function HomeScreen() {
   const summaryColor = myNet > 0 ? colors.owedToYou : myNet < 0 ? colors.youOwe : colors.ink;
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.content}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
+        />
+      }
+    >
       <HeaderRow
         onSignOut={handleSignOut}
         ledgerName={data.ledger.name}
