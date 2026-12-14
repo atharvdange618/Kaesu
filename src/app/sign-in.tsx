@@ -1,5 +1,5 @@
 import { isClerkAPIResponseError, useAuth, useSignIn, useSignUp, useSSO } from '@clerk/expo';
-import { Redirect, useRouter, type Href } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -22,6 +22,11 @@ function isIdentifierNotFound(error: unknown): boolean {
 
 export default function SignIn() {
   const router = useRouter();
+  const { redirect } = useLocalSearchParams<{ redirect?: string }>();
+  const afterAuthPath =
+    typeof redirect === 'string' && (redirect === '/join' || redirect.startsWith('/join/'))
+      ? redirect
+      : '/';
   const { isLoaded, isSignedIn } = useAuth();
   const { startSSOFlow } = useSSO();
   const { signIn, fetchStatus: signInStatus } = useSignIn();
@@ -45,11 +50,11 @@ export default function SignIn() {
   }
 
   if (isSignedIn) {
-    return <Redirect href="/" />;
+    return <Redirect href={afterAuthPath as Href} />;
   }
 
   const navigateAfterAuth = ({ decorateUrl }: { decorateUrl: (url: string) => string }): void => {
-    const url = decorateUrl('/');
+    const url = decorateUrl(afterAuthPath);
     if (url.startsWith('http')) {
       window.location.href = url;
     } else {

@@ -1,13 +1,23 @@
 import { useAuth, useClerk, useUser } from '@clerk/expo';
-import { Redirect } from 'expo-router';
+import { Redirect, useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import {
   ApiClientError,
   createApiClient,
   resolveApiBaseUrl,
+  type CreatedInvite,
   type Expense,
   type LedgerBalances,
   type LedgerMember,
@@ -60,6 +70,7 @@ export default function Index() {
 }
 
 function HomeScreen() {
+  const router = useRouter();
   const { getToken } = useAuth();
   const { user } = useUser();
   const { signOut } = useClerk();
@@ -69,6 +80,9 @@ function HomeScreen() {
   const [newLedgerName, setNewLedgerName] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [invite, setInvite] = useState<CreatedInvite | null>(null);
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
 
   const currentUserId = user?.id ?? '';
 
@@ -133,6 +147,31 @@ function HomeScreen() {
     } finally {
       setCreating(false);
     }
+  };
+
+  const handleCreateInvite = async (ledgerId: string): Promise<void> => {
+    setInviteError(null);
+    setInviteBusy(true);
+    try {
+      const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
+      const created = await client.createInvite(ledgerId);
+      setInvite(created);
+    } catch (error) {
+      setInviteError(loadErrorMessage(error));
+    } finally {
+      setInviteBusy(false);
+    }
+  };
+
+  const handleShareInvite = (): void => {
+    if (!invite) {
+      return;
+    }
+    void Share.share({ title: 'Join my Kaesu ledger', message: invite.url }).catch(
+      (error: unknown) => {
+        console.error('Share failed', error);
+      },
+    );
   };
 
   const handleSignOut = (): void => {
@@ -212,6 +251,15 @@ function HomeScreen() {
           >
             <Text style={styles.primaryButtonText}>{creating ? 'Creating…' : 'Create ledger'}</Text>
           </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Join a ledger with a code"
+            hitSlop={8}
+            onPress={() => router.push('/join' as Href)}
+            style={styles.signOutButton}
+          >
+            <Text style={styles.signOutText}>Join a ledger with a code</Text>
+          </Pressable>
         </View>
       </ScrollView>
     );
@@ -227,6 +275,7 @@ function HomeScreen() {
 
   const myPosition = data.balances.positions.find((position) => position.userId === currentUserId);
   const myNet = myPosition?.netPaise ?? 0;
+  const myStatus = data.members.find((member) => member.userId === currentUserId)?.status;
   const summaryLabel = myNet > 0 ? "You're owed" : myNet < 0 ? 'You owe' : 'All settled up';
   const summaryColor = myNet > 0 ? colors.owedToYou : myNet < 0 ? colors.youOwe : colors.ink;
 
@@ -236,7 +285,51 @@ function HomeScreen() {
         onSignOut={handleSignOut}
         ledgerName={data.ledger.name}
         memberCount={data.members.length}
+        inviteBusy={inviteBusy}
+        onInvite={myStatus === 'active' ? () => void handleCreateInvite(data.ledger.id) : undefined}
       />
+
+      {inviteError ? (
+        <Text accessibilityRole="alert" style={styles.errorText}>
+          {inviteError}
+        </Text>
+      ) : null}
+
+      {invite ? (
+        <View style={styles.inviteCard}>
+          <Text style={styles.inviteHeading}>Invite link ready</Text>
+          <Text selectable style={styles.inviteUrl}>
+            {invite.url}
+          </Text>
+          <Text style={styles.mutedText}>Anyone with this link can join {data.ledger.name}.</Text>
+          <View style={styles.inviteActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Share invite link"
+              onPress={handleShareInvite}
+              style={({ pressed }) => [
+                styles.primaryButton,
+                styles.inviteAction,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.primaryButtonText}>Share link</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Done with invite link"
+              onPress={() => setInvite(null)}
+              style={({ pressed }) => [
+                styles.secondaryButton,
+                styles.inviteAction,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.secondaryButtonText}>Done</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
 
       <View style={styles.summaryCard}>
         <Text style={styles.summaryLabel}>{summaryLabel}</Text>
@@ -311,10 +404,14 @@ function HeaderRow({
   ledgerName,
   memberCount,
   onSignOut,
+  onInvite,
+  inviteBusy = false,
 }: {
   ledgerName: string;
   memberCount: number | null;
   onSignOut: () => void;
+  onInvite?: () => void;
+  inviteBusy?: boolean;
 }) {
   return (
     <View style={styles.headerRow}>
@@ -324,15 +421,29 @@ function HeaderRow({
           {memberCount === null ? ledgerName : `${ledgerName} · ${memberCount} members · INR`}
         </Text>
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Sign out"
-        hitSlop={8}
-        onPress={onSignOut}
-        style={styles.signOutButton}
-      >
-        <Text style={styles.signOutText}>Sign out</Text>
-      </Pressable>
+      <View style={styles.headerActions}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Sign out"
+          hitSlop={8}
+          onPress={onSignOut}
+          style={styles.signOutButton}
+        >
+          <Text style={styles.signOutText}>Sign out</Text>
+        </Pressable>
+        {onInvite ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Invite a member"
+            disabled={inviteBusy}
+            hitSlop={8}
+            onPress={onInvite}
+            style={[styles.signOutButton, inviteBusy && styles.busyButton]}
+          >
+            <Text style={styles.signOutText}>{inviteBusy ? 'Creating link…' : 'Invite'}</Text>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -370,11 +481,54 @@ const styles = StyleSheet.create({
     color: colors.inkMuted,
     fontSize: fontSize.body,
   },
+  headerActions: {
+    alignItems: 'flex-end',
+  },
   signOutButton: {
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 44,
     paddingHorizontal: spacing.sm,
+  },
+  inviteCard: {
+    backgroundColor: colors.card,
+    borderColor: colors.border,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    gap: spacing.sm,
+    padding: spacing.md,
+  },
+  inviteHeading: {
+    color: colors.ink,
+    fontSize: fontSize.heading,
+    fontWeight: '600',
+  },
+  inviteUrl: {
+    color: colors.accent,
+    fontSize: fontSize.body,
+    fontWeight: '600',
+  },
+  inviteActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  inviteAction: {
+    flex: 1,
+  },
+  secondaryButton: {
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    borderColor: colors.border,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+  },
+  secondaryButtonText: {
+    color: colors.ink,
+    fontSize: fontSize.body,
+    fontWeight: '700',
   },
   signOutText: {
     color: colors.accent,
