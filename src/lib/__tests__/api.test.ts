@@ -186,6 +186,35 @@ describe('api client', () => {
     );
   });
 
+  it('posts an expense with integer paise and returns its id', async () => {
+    const { client, calls } = makeClient(() => Promise.resolve(jsonResponse(201, { id: 'e9' })));
+
+    const created = await client.createExpense('l1', {
+      paidById: 'u1',
+      participantIds: ['u1', 'u2'],
+      amountPaise: 120050,
+      category: 'groceries',
+      note: 'Rice and oil',
+      happenedOn: '2026-12-05',
+    });
+
+    expect(created).toEqual({ id: 'e9' });
+    expect(calls[0]?.url).toBe('http://api.test/ledgers/l1/expenses');
+    const rawBody: unknown = calls[0]?.init?.body;
+    if (typeof rawBody !== 'string') {
+      throw new Error('expected a JSON string body');
+    }
+    const parsedBody: unknown = JSON.parse(rawBody);
+    expect(parsedBody).toEqual({
+      paidById: 'u1',
+      participantIds: ['u1', 'u2'],
+      amountPaise: 120050,
+      category: 'groceries',
+      note: 'Rice and oil',
+      happenedOn: '2026-12-05',
+    });
+  });
+
   it('rejects a success reply with the wrong shape', async () => {
     const { client } = makeClient(() => Promise.resolve(jsonResponse(200, { ledgers: 'nope' })));
 

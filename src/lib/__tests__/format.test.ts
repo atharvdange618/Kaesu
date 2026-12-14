@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatPaise } from '@/lib/format';
+import { formatDateLabel, formatPaise, parseAmountToPaise, toDateString } from '@/lib/format';
 
 describe('formatPaise', () => {
   it('shows whole rupees without paise', () => {
@@ -20,5 +20,40 @@ describe('formatPaise', () => {
   it('groups in the Indian system', () => {
     expect(formatPaise(1404625)).toBe('₹14,046.25');
     expect(formatPaise(2400000)).toBe('₹24,000');
+  });
+});
+
+describe('parseAmountToPaise', () => {
+  it('parses whole rupees and paise without floats', () => {
+    expect(parseAmountToPaise('1200')).toBe(120000);
+    expect(parseAmountToPaise('1200.5')).toBe(120050);
+    expect(parseAmountToPaise('1200.50')).toBe(120050);
+    expect(parseAmountToPaise('0.99')).toBe(99);
+    expect(parseAmountToPaise('0')).toBe(0);
+  });
+
+  it('accepts the rupee sign, commas and spaces', () => {
+    expect(parseAmountToPaise(' ₹1,00,000 ')).toBe(10000000);
+  });
+
+  it('rejects anything else', () => {
+    expect(parseAmountToPaise('')).toBeNull();
+    expect(parseAmountToPaise('abc')).toBeNull();
+    expect(parseAmountToPaise('-5')).toBeNull();
+    expect(parseAmountToPaise('12.345')).toBeNull();
+    expect(parseAmountToPaise('.5')).toBeNull();
+    expect(parseAmountToPaise('1e3')).toBeNull();
+  });
+});
+
+describe('date helpers', () => {
+  it('writes local YYYY-MM-DD', () => {
+    expect(toDateString(new Date(2026, 11, 5))).toBe('2026-12-05');
+    expect(toDateString(new Date(2026, 0, 3))).toBe('2026-01-03');
+  });
+
+  it('labels a stored date without shifting the day', () => {
+    expect(formatDateLabel('2026-12-05')).toBe('5 Dec 2026');
+    expect(formatDateLabel('not-a-date')).toBe('not-a-date');
   });
 });

@@ -16,6 +16,22 @@ const categoryLabels: Readonly<Record<string, string>> = {
   other: 'Other',
 };
 
+/** Category keys in decision D-016 order, for the entry form picker. */
+export const EXPENSE_CATEGORY_KEYS = [
+  'rent',
+  'electricity',
+  'water',
+  'internet',
+  'groceries',
+  'eating_out',
+  'household',
+  'maid',
+  'transport',
+  'other',
+] as const;
+
+export type ExpenseCategoryKey = (typeof EXPENSE_CATEGORY_KEYS)[number];
+
 export function labelOfCategory(category: string): string {
   return categoryLabels[category] ?? 'Other';
 }

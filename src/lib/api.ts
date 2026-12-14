@@ -83,6 +83,15 @@ export interface JoinedLedger {
   name: string;
 }
 
+export interface CreateExpenseInput {
+  paidById: string;
+  participantIds: string[];
+  amountPaise: number;
+  category: string;
+  note: string;
+  happenedOn: string;
+}
+
 export interface KaesuApi {
   syncUser(): Promise<SyncedUser>;
   listLedgers(): Promise<LedgerSummary[]>;
@@ -92,6 +101,7 @@ export interface KaesuApi {
   getExpenses(ledgerId: string): Promise<Expense[]>;
   createInvite(ledgerId: string): Promise<CreatedInvite>;
   acceptInvite(code: string): Promise<JoinedLedger>;
+  createExpense(ledgerId: string, input: CreateExpenseInput): Promise<{ id: string }>;
 }
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
@@ -357,6 +367,15 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
         id: stringField(ledger, 'id', 201),
         name: stringField(ledger, 'name', 201),
       };
+    },
+
+    async createExpense(ledgerId: string, input: CreateExpenseInput): Promise<{ id: string }> {
+      const body = await request(`/ledgers/${encodeURIComponent(ledgerId)}/expenses`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+      const record = body as Record<string, unknown>;
+      return { id: stringField(record, 'id', 201) };
     },
 
     async getExpenses(ledgerId: string): Promise<Expense[]> {
