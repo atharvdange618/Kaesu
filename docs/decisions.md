@@ -1,0 +1,183 @@
+# Kaesu decisions
+
+Locked product decisions, 2026-12-14. Format follows Tabi's `docs/decisions.md`. The full spec is in `spec.md` in this folder.
+
+## D-001: One shared ledger per home, filtered views instead of pair ledgers
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** Groups run 2 to 6 or more people, and anyone can owe anyone for specific things. Separate ledgers per pair were considered for cleaner history.
+**Decision.** One ledger per home or friend group. Every expense names its participants. Per-person history comes from filtering the feed, not from separate data.
+**Rejected.** Pair ledgers. A bill shared by three or more people has no single pair ledger to live in, so it gets duplicated or dropped, and settling across six pair ledgers never consolidates.
+**Consequences.** The Tabi core applies unchanged: participant snapshots, net positions, simplified transfers. A per-person feed filter is required UI.
+
+## D-002: Payer picks who shares; no personal logging in v1
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** Roommate spending mixes shared costs, paying fully for the other person, and subsets. Personal spending was considered and deferred.
+**Decision.** The payer chooses participants at entry time. Shared, paid-for-other, and subset cases are the same record with different participant lists. Personal spending is out of v1 scope.
+**Rejected.** Logging personal spending now. It adds entry friction to the most important flow for no v1 benefit.
+**Consequences.** The expense entry flow is the core screen. Personal logs can join later as a participant list of one.
+
+## D-003: Equal splits only in v1
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** Unequal cases exist (bigger bedroom, higher rent share).
+**Decision.** Equal splits among participants, in integer paise, as in Tabi.
+**Rejected.** Weighted shares now. The paise core extends to weights later without changing the model.
+**Consequences.** Leftover paise go to the earliest participants, matching Tabi.
+
+## D-004: Recurring templates, fixed auto-log and variable remind
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** Rent, internet, and the maid repeat monthly; electricity repeats with a new amount. Repetition is half the manual pain.
+**Decision.** Templates with two modes: fixed amounts auto-log on their date with preset payer and participants; variable amounts remind the usual payer to enter the amount.
+**Rejected.** Reminders only. Fixed bills need no human step at all.
+**Consequences.** Template editing rules were settled later in D-017.
+
+## D-005: Settlements carry paid date, note, and optional UTR
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** A payment recorded today may have happened last week (backfill), and context matters ("part payment for March rent").
+**Decision.** A settlement records amount paid, the actual paid date, an optional note, and an optional UTR reference. Recording time is separate.
+**Rejected.** Recording settlements with only the log date.
+**Consequences.** The confirm sheet after a UPI payment is where these fields get filled.
+
+## D-006: Full edit rights for all members, backed by an append-only activity log
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** Anyone may need to log a payment the other person made, fix a typo, or remove a mistake. That freedom needs accountability between friends.
+**Decision.** Every member can add, edit, and delete any entry. The ledger keeps an append-only feed: edits log old to new, deletes log a full snapshot of the removed entry. Notifications go to the people an entry touches, not the whole group.
+**Rejected.** Restricting edits to the creator or payer. Roommates log on each other's behalf too often for that to work.
+**Consequences.** Deletes are soft in effect: gone from balances, present in history. The feed and the expense list are one chronological view.
+
+## D-007: UPI settle through an Android intent, recorded on confirmation
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** Paying back through a UPI app with amount and payee prefilled removes typing errors and friction. No consumer deep link can prove a payment completed.
+**Decision.** Members save a UPI ID on their profile. Settle opens the preferred UPI app via `upi://pay` intent with amount, payee, and note prefilled. On return, a confirm sheet (amount editable, paid date, UTR optional, note optional) records the settlement. Nothing records without confirmation.
+**Rejected.** Auto-recording on return from the UPI app. Opening an app is not evidence of payment. Also rejected: phone numbers as deep link payees, which resolve unreliably.
+**Consequences.** Settlements are self-reported with an audit trail. The trust model matches D-006; the UPI flow lowers friction without claiming verification.
+
+## D-008: Android only, Expo and EAS
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** There is no Mac in the picture, so iOS builds have no path. The user ships Android with Expo and EAS already (Shikai).
+**Decision.** Android only. Expo, EAS cloud builds, FCM push notifications.
+**Rejected.** iOS in v1. It would force the UPI app-choice fallback list and a Mac dependency for near-zero audience gain at launch.
+**Consequences.** The Android intent chooser covers UPI app selection (D-007) with no extra UI.
+
+## D-009: Name Kaesu, Soda Fizz palette
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** The app needs a name and a visual direction before any screen is designed. The user asked for pastel colors and strong UX.
+**Decision.** Name: Kaesu. Palette: Soda Fizz. Background `#F3F6FF`, surface `#E3EAFF`, accent `#5B6ED6`, lilac `#CDB4E8`, pink `#F5A9BC`, ink `#232946`. Debt states use deep teal (owed to you) and deep coral (you owe) on the pale surfaces for contrast.
+**Rejected.** Matcha Milk, Sorbet, and Butter and Ink palettes, and the names Warikan and Wari. Kaesu (to pay back) plus Soda Fizz won on taste.
+**Consequences.** Motion and copy follow the Emil Kowalski skill: cohesion across name, palette, motion, and copy; no animation delay on daily actions; delight reserved for rare settle-up moments.
+
+## D-010: Simplified net transfers, with per-expense traceability in the feed
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** Tabi shows simplified net transfers, which can route a payment to someone who never fronted that expense. For friends, each expense's own split must stay readable.
+**Decision.** Balances show simplified net transfers (at most n - 1 per ledger). Every expense in the feed shows its own participants and shares, so anyone can trace how a net figure arose.
+**Rejected.** Pairwise-only debts as the headline view. They multiply transactions and hide canceling chains.
+**Consequences.** The "who owes whom" figure and the feed must both exist; neither alone is enough.
+
+## D-011: Happened date separate from recorded date
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** A March electricity bill logged in April would land in April's numbers if only the log date existed. Settlements already needed this split (D-005).
+**Decision.** Expenses carry a "when it happened" date the logger can backfill, plus a recorded-at timestamp used by the activity log.
+**Rejected.** Log date only.
+**Consequences.** Monthly views and recurring templates key off the happened date.
+
+## D-012: Server API with SQLite on a single process
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** Roommates on separate phones need shared sync, targeted push notifications, and a cron job that auto-logs fixed recurring bills. The spec left the backend and database open. Load stays tiny for the foreseeable future: a ledger is 2 to 6+ people logging a few dozen expenses a month, so even a thousand ledgers is under one write per second on average.
+**Decision.** Server-backed from the start: an Express 5 API (the Tabi server pattern) over SQLite through Drizzle, one server process owning the database file. WAL mode on, foreign_keys pragma on, busy timeout set. Schema changes only through Drizzle migrations. Backups are a daily file copy taken after a WAL checkpoint.
+**Rejected.** Postgres for v1: sound engineering with no payoff at this scale, and it means running, backing up, and upgrading a second service on the same small VPS. Local-only storage: separate phones and server-side cron rule it out. Reusing Tabi's Mongo models: the ledger logic ports as plain arithmetic either way, and relational constraints (unique membership, unique template plus due date, positive amounts) fit the data better.
+**Consequences.** Hosting is deferred to the backend slice; a single VPS is the expected home. Revisit triggers: needing multiple API instances, or write volume orders of magnitude higher. The Drizzle schema carries over to Postgres if either trigger fires.
+
+## D-013: Clerk auth with Google and email code, no phone OTP
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** The spec left the auth provider open: Clerk reuse, or phone/Google sign-in only. Kaesu is Android-only, and every user already has a Google account on their phone.
+**Decision.** Clerk, in a new app for Kaesu, with Google sign-in plus email code. No phone OTP in v1 and no passwords. The client uses `@clerk/expo`; the server verifies Clerk tokens on every request and mirrors a user row on first sign-in.
+**Rejected.** Phone OTP: per-message SMS cost for no gain over Google sign-in. Building auth on Kleis: it puts a security burden on a side project for no user-facing benefit.
+**Consequences.** Sign-in method is settled before the backend slice. Token verification and server-side authz checks are part of the production floor from the first route.
+
+## D-014: Invite links and flat membership
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** The spec covered membership changes but never said how a member joins or whether roles exist.
+**Decision.** Any active member can generate an invite link carrying an unguessable code. The invitee signs in first, then accepts, and becomes an active member from that moment. Participant snapshots on earlier expenses mean a new member owes nothing for the period before joining.
+**Rejected.** An owner/admin role: D-006 already puts every member on equal footing for entries, and inventing a second permission tier for membership alone contradicts it. Open joining by ledger name or search: anyone could join a stranger's home ledger.
+**Consequences.** The membership model has no role column in v1. The ledger creator is recorded as the member who created it and holds no extra rights.
+
+## D-015: INR only
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** The spec assumed INR for v1 and left multi-currency open. UPI settlement (D-007) only makes sense in INR.
+**Decision.** Kaesu is an INR-only app. Amounts are stored in paise (D-019) and displayed in INR.
+**Rejected.** Multi-currency ledgers in v1: exchange rates and mixed-currency balances are a product of their own, with no roommate use case behind them.
+**Consequences.** No currency column on ledgers in v1. Revisit only if an investor or a concrete user need makes multi-currency worth building.
+
+## D-016: Starter categories locked
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** The spec proposed a starter category list as an open question. Tabi's categories (accommodation, food, transport, activities, shopping, misc) are trip-shaped and do not fit roommate life.
+**Decision.** A fixed category enum for v1: rent, electricity, water, internet, groceries, eating out, household, maid, transport, other. Free text belongs in the expense note, not in a custom category.
+**Rejected.** Free-form categories: they fragment monthly totals and break filtering. Reusing Tabi's list: a roommate's biggest bills have no name in it.
+**Consequences.** Icons and colors per category wait for the UI slice. Adding a category later is a schema and enum change, not a data migration.
+
+## D-017: Recurring template rules
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** D-004 set the two template modes but left the editing rules open, along with frequency and which day of the month a bill belongs to. In India rent is usually paid by the 5th, while a default of the 1st warns the payer ahead of it.
+**Decision.** Monthly templates only in v1. The due day is user-set, 1 to 28, and the creation form defaults it to 1. Variable templates send their reminder to the template's payer on the due day; leaving the default at 1 gives the early warning. Fixed templates auto-log on the due day with the preset payer, participants, and amount, so a rent template should carry the actual payment date (typically the 5th) and the logged expense date stays honest under D-011. A unique constraint on template plus due date makes auto-logging idempotent against repeated cron runs. Editing an auto-logged expense edits that month's entry only and never changes the template. Any active member can create, edit, or pause a template.
+**Rejected.** A remind-before field in v1: the due day itself controls reminder timing for variable templates, and a second timing field is unused complexity until fixed templates need a heads-up too. Weekly or custom frequencies: rent, water, internet, electricity, and the maid are monthly bills.
+**Consequences.** Template fields: mode, due day, payer, participants, category, note, and amount in paise (null for variable templates). Pausing a template stops future occurrences and leaves past entries untouched.
+
+## D-018: Leaving and removal keep the balance
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** The spec said a departing member keeps their balance flagged as former, but not who can remove a member or whether a balance blocks removal. The flat membership model in D-014 settles who.
+**Decision.** Any active member can mark another member former, and a member can leave on their own. Removal is never blocked by a nonzero balance. A former member cannot pay or share in new expenses or templates, keeps their balance, stays named in the feed, and can still be a party to settlements until the balance reaches zero. A ledger with no active members becomes settlement-only.
+**Rejected.** Admin-only removal: there is no admin role under D-014. Blocking removal until balances settle: people move out on their own schedule, and the balance survives the move either way.
+**Consequences.** Membership carries an active/former status. Settlements accept former members on either side, matching Tabi's ledger membership rule.
+
+## D-019: Integer paise in every amount field
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** D-003 locked equal splits in integer paise, following Tabi. Tabi stores amounts as a rupee float and converts with `Math.round(amount * 100)` on every read, which works but invites float drift at the edges.
+**Decision.** Every amount the API stores or sends is an integer count of paise (`amount_paise`), constrained positive in the schema. The entry UI takes rupees and converts to paise at the boundary. Participant order is preserved on each expense so leftover paise assignment stays deterministic.
+**Rejected.** Storing rupee floats like Tabi: Kaesu starts greenfield, so the stricter representation costs nothing now and removes a class of rounding bugs from the money paths.
+**Consequences.** Splits, settlements, and template amounts all share one unit. Display formatting to rupees happens only at the edge, with `Intl.NumberFormat` for INR.
+
+## D-020: Push through Expo's service, no Gotify
+
+**Date:** 2026-12-14 · **Status:** Accepted
+
+**Context.** D-008 named FCM as the push path and left the transport open. Gotify (self-hosted server plus a separate Android app holding a WebSocket) was considered: its Android README states battery optimization must be disabled or the app is killed and notifications stop, and every roommate would need a second app, a Gotify account separate from Clerk, and per-manufacturer autostart permissions. Shikai's pattern was also considered: `expo-notifications` with on-device background polling every 15 minutes (WorkManager floor, drifts later) and immediate local notifications, which suits Shikai because it has no backend of its own.
+**Decision.** Server push through Expo Notifications: the app registers an Expo push token per user and device with the server, the server sends through Expo's push service, and FCM delivers on Android. Notification bodies stay generic; ledger and expense IDs ride in the data payload so a tap routes to the right screen in Kaesu. Nothing records a notification as read or done on delivery; taps and feed state stay in the app.
+**Rejected.** Gotify for end users: missed rent and bill reminders are the failure mode that matters, and they would hinge on each roommate exempting a second app from battery killing. On-device polling copied from Shikai: Kaesu's server knows about an expense the moment it is logged, so polling trades instant delivery for 15-minutes-plus drift and idle battery and network cost for no benefit.
+**Consequences.** A push token table joins the schema. Gotify remains an option later for operator alerts to Atharv only (for example cron auto-log failures on his own phone), and is not product scope.
