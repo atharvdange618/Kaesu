@@ -208,6 +208,19 @@ describe('kaesu server api', () => {
     ]);
   });
 
+  it('saves a UPI ID and shows it on ledger members', async () => {
+    const bad = await request('PUT', '/auth/upi-id', 'tok-user1', { upiId: 'not a handle' });
+    expect(bad.status).toBe(400);
+
+    const saved = await request('PUT', '/auth/upi-id', 'tok-user1', { upiId: 'atharv@okhdfc' });
+    expect(saved.status).toBe(200);
+    expect((saved.json as { user: { upiId: string } }).user.upiId).toBe('atharv@okhdfc');
+
+    const detail = await request('GET', `/ledgers/${ledgerId}`, 'tok-user2');
+    const members = (detail.json as { members: Array<{ userId: string; upiId: string }> }).members;
+    expect(members.find((member) => member.userId === 'user1')?.upiId).toBe('atharv@okhdfc');
+  });
+
   it('lists expenses with participant snapshots', async () => {
     const res = await request('GET', `/ledgers/${ledgerId}/expenses`, 'tok-user2');
     expect(res.status).toBe(200);
