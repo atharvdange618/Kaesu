@@ -92,8 +92,18 @@ export interface CreateExpenseInput {
   happenedOn: string;
 }
 
+export interface CreateSettlementInput {
+  fromUserId: string;
+  toUserId: string;
+  amountPaise: number;
+  paidOn: string;
+  note: string;
+  utr?: string;
+}
+
 export interface KaesuApi {
   syncUser(): Promise<SyncedUser>;
+  setMyUpiId(upiId: string): Promise<SyncedUser>;
   listLedgers(): Promise<LedgerSummary[]>;
   createLedger(name: string): Promise<LedgerDetail>;
   getLedger(ledgerId: string): Promise<{ ledger: LedgerDetail; members: LedgerMember[] }>;
@@ -102,6 +112,17 @@ export interface KaesuApi {
   createInvite(ledgerId: string): Promise<CreatedInvite>;
   acceptInvite(code: string): Promise<JoinedLedger>;
   createExpense(ledgerId: string, input: CreateExpenseInput): Promise<{ id: string }>;
+  createSettlement(ledgerId: string, input: CreateSettlementInput): Promise<{ id: string }>;
+}
+
+function parseSyncedUser(record: Record<string, unknown>, status: number): SyncedUser {
+  const user = recordField(record, 'user', status);
+  return {
+    id: stringField(user, 'id', status),
+    name: stringField(user, 'name', status),
+    email: stringField(user, 'email', status),
+    upiId: nullableStringField(user, 'upiId', status),
+  };
 }
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
@@ -290,13 +311,15 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
   return {
     async syncUser(): Promise<SyncedUser> {
       const body = await request('/auth/sync', { method: 'POST' });
-      const user = recordField(body as Record<string, unknown>, 'user', 200);
-      return {
-        id: stringField(user, 'id', 200),
-        name: stringField(user, 'name', 200),
-        email: stringField(user, 'email', 200),
-        upiId: nullableStringField(user, 'upiId', 200),
-      };
+      return parseSyncedUser(body as Record<string, unknown>, 200);
+    },
+
+    async setMyUpiId(upiId: string): Promise<SyncedUser> {
+      const body = await request('/auth/upi-id', {
+        method: 'PUT',
+        body: JSON.stringify({ upiId }),
+      });
+      return parseSyncedUser(body as Record<string, unknown>, 200);
     },
 
     async listLedgers(): Promise<LedgerSummary[]> {
@@ -388,6 +411,18 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
 
     async createExpense(ledgerId: string, input: CreateExpenseInput): Promise<{ id: string }> {
       const body = await request(`/ledgers/${encodeURIComponent(ledgerId)}/expenses`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+      const record = body as Record<string, unknown>;
+      return { id: stringField(record, 'id', 201) };
+    },
+
+    async createSettlement(
+      ledgerId: string,
+      input: CreateSettlementInput,
+    ): Promise<{ id: string }> {
+      const body = await request(`/ledgers/${encodeURIComponent(ledgerId)}/settlements`, {
         method: 'POST',
         body: JSON.stringify(input),
       });

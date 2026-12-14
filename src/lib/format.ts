@@ -34,6 +34,15 @@ export function toDateString(date: Date): string {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
+/** Integer paise to plain rupees text for form prefill, like "1200.50" or "1200". */
+export function paiseToRupeeText(amountPaise: number): string {
+  const sign = amountPaise < 0 ? '-' : '';
+  const absolute = Math.abs(amountPaise);
+  const rupees = Math.floor(absolute / 100);
+  const paise = absolute % 100;
+  return paise === 0 ? `${sign}${rupees}` : `${sign}${rupees}.${String(paise).padStart(2, '0')}`;
+}
+
 const dayFormatter = new Intl.DateTimeFormat('en-IN', {
   day: 'numeric',
   month: 'short',

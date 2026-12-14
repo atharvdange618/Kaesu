@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatDateLabel, formatPaise, parseAmountToPaise, toDateString } from '@/lib/format';
+import {
+  formatDateLabel,
+  formatPaise,
+  paiseToRupeeText,
+  parseAmountToPaise,
+  toDateString,
+} from '@/lib/format';
 
 describe('formatPaise', () => {
   it('shows whole rupees without paise', () => {
@@ -43,6 +49,15 @@ describe('parseAmountToPaise', () => {
     expect(parseAmountToPaise('12.345')).toBeNull();
     expect(parseAmountToPaise('.5')).toBeNull();
     expect(parseAmountToPaise('1e3')).toBeNull();
+  });
+});
+
+describe('paiseToRupeeText', () => {
+  it('writes plain rupees text for form prefill', () => {
+    expect(paiseToRupeeText(120050)).toBe('1200.50');
+    expect(paiseToRupeeText(120000)).toBe('1200');
+    expect(paiseToRupeeText(99)).toBe('0.99');
+    expect(paiseToRupeeText(-250000)).toBe('-2500');
   });
 });
 

@@ -221,6 +221,52 @@ describe('api client', () => {
     });
   });
 
+  it('saves the signed-in user UPI ID', async () => {
+    const { client, calls } = makeClient(() =>
+      Promise.resolve(
+        jsonResponse(200, {
+          user: { id: 'user1', name: 'Atharv', email: 'a@example.com', upiId: 'atharv@okhdfc' },
+        }),
+      ),
+    );
+
+    const user = await client.setMyUpiId('atharv@okhdfc');
+
+    expect(user.upiId).toBe('atharv@okhdfc');
+    expect(calls[0]?.url).toBe('http://api.test/auth/upi-id');
+    expect(calls[0]?.init?.method).toBe('PUT');
+    expect(calls[0]?.init?.body).toBe(JSON.stringify({ upiId: 'atharv@okhdfc' }));
+  });
+
+  it('posts a settlement and returns its id', async () => {
+    const { client, calls } = makeClient(() => Promise.resolve(jsonResponse(201, { id: 's9' })));
+
+    const created = await client.createSettlement('l1', {
+      fromUserId: 'u2',
+      toUserId: 'u1',
+      amountPaise: 30000,
+      paidOn: '2026-12-14',
+      note: 'settling groceries',
+      utr: 'UTR123456',
+    });
+
+    expect(created).toEqual({ id: 's9' });
+    expect(calls[0]?.url).toBe('http://api.test/ledgers/l1/settlements');
+    const rawBody: unknown = calls[0]?.init?.body;
+    if (typeof rawBody !== 'string') {
+      throw new Error('expected a JSON string body');
+    }
+    const parsedBody: unknown = JSON.parse(rawBody);
+    expect(parsedBody).toEqual({
+      fromUserId: 'u2',
+      toUserId: 'u1',
+      amountPaise: 30000,
+      paidOn: '2026-12-14',
+      note: 'settling groceries',
+      utr: 'UTR123456',
+    });
+  });
+
   it('rejects a success reply with the wrong shape', async () => {
     const { client } = makeClient(() => Promise.resolve(jsonResponse(200, { ledgers: 'nope' })));
 
