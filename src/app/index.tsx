@@ -24,7 +24,7 @@ import {
   type LedgerSummary,
 } from '@/lib/api';
 import { labelOfCategory } from '@/lib/categories';
-import { formatPaise } from '@/lib/format';
+import { formatDateLabel, formatPaise } from '@/lib/format';
 
 interface HomeData {
   ledger: LedgerSummary;
@@ -295,6 +295,17 @@ function HomeScreen() {
         </Text>
       ) : null}
 
+      {myStatus === 'active' ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add an expense"
+          onPress={() => router.push(`/expenses/new?ledgerId=${data.ledger.id}` as Href)}
+          style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.primaryButtonText}>Add expense</Text>
+        </Pressable>
+      ) : null}
+
       {invite ? (
         <View style={styles.inviteCard}>
           <Text style={styles.inviteHeading}>Invite link ready</Text>
@@ -387,7 +398,8 @@ function HomeScreen() {
                   </Text>
                   <Text style={styles.expenseMeta}>
                     Paid by {labelOf(expense.paidById)} · shared by{' '}
-                    {expense.participantIds.map(labelOf).join(', ')}
+                    {expense.participantIds.map(labelOf).join(', ')} ·{' '}
+                    {formatDateLabel(expense.happenedOn)}
                   </Text>
                 </View>
                 <Text style={styles.expenseAmount}>{formatPaise(expense.amountPaise)}</Text>

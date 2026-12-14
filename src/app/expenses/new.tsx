@@ -1,0 +1,568 @@
+import { useAuth, useUser } from '@clerk/expo';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { colors, fontSize, radius, spacing } from '@/constants/theme';
+import { ApiClientError, createApiClient, resolveApiBaseUrl, type LedgerMember } from '@/lib/api';
+import { EXPENSE_CATEGORY_KEYS, labelOfCategory, type ExpenseCategoryKey } from '@/lib/categories';
+import { formatDateLabel, formatPaise, parseAmountToPaise, toDateString } from '@/lib/format';
+
+const apiBaseUrl = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, Platform.OS);
+
+export default function NewExpense() {
+  const { getToken, isLoaded, isSignedIn } = useAuth();
+  const params = useLocalSearchParams<{ ledgerId?: string | string[] }>();
+  const ledgerId = (Array.isArray(params.ledgerId) ? params.ledgerId[0] : params.ledgerId) ?? '';
+
+  if (!isLoaded) {
+    return (
+      <View style={[styles.screen, styles.centered]}>
+        <Text style={styles.mutedText}>Loading Kaesu…</Text>
+      </View>
+    );
+  }
+
+  if (!isSignedIn) {
+    return (
+      <Redirect
+        href={{
+          pathname: '/sign-in',
+          params: { redirect: `/expenses/new?ledgerId=${ledgerId}` },
+        }}
+      />
+    );
+  }
+
+  return <ExpenseForm ledgerId={ledgerId} getToken={getToken} />;
+}
+
+function ExpenseForm({
+  ledgerId,
+  getToken,
+}: {
+  ledgerId: string;
+  getToken: () => Promise<string | null>;
+}) {
+  const router = useRouter();
+  const { user } = useUser();
+  const currentUserId = user?.id ?? '';
+
+  const [ledgerName, setLedgerName] = useState('');
+  const [members, setMembers] = useState<LedgerMember[]>([]);
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  const [amountText, setAmountText] = useState('');
+  const [paidById, setPaidById] = useState('');
+  const [participantIds, setParticipantIds] = useState<string[]>([]);
+  const [category, setCategory] = useState<ExpenseCategoryKey>('other');
+  const [happenedOn, setHappenedOn] = useState<Date>(() => new Date());
+  const [maximumDate] = useState<Date>(() => new Date());
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [note, setNote] = useState('');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async (): Promise<void> => {
+      if (!ledgerId) {
+        return;
+      }
+      const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
+      const detail = await client.getLedger(ledgerId);
+      const active = detail.members.filter((member) => member.status === 'active');
+      if (cancelled) {
+        return;
+      }
+      setLedgerName(detail.ledger.name);
+      setMembers(active);
+      setPaidById((previous) => {
+        if (previous && active.some((member) => member.userId === previous)) {
+          return previous;
+        }
+        const mine = active.find((member) => member.userId === currentUserId);
+        return mine?.userId ?? active[0]?.userId ?? '';
+      });
+      setParticipantIds((previous) =>
+        previous.length > 0
+          ? previous.filter((id) => active.some((member) => member.userId === id))
+          : active.map((member) => member.userId),
+      );
+      setLoadState('ready');
+    };
+    void load().catch((error: unknown) => {
+      if (!cancelled) {
+        setLoadState('error');
+        setLoadError(
+          error instanceof ApiClientError && error.status === 401
+            ? 'Your session has expired. Sign out and sign in again.'
+            : error instanceof ApiClientError
+              ? error.message
+              : 'Something went wrong while loading the ledger. Try again.',
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [getToken, ledgerId, attempt, currentUserId]);
+
+  const toggleParticipant = (userId: string): void => {
+    setParticipantIds((previous) =>
+      previous.includes(userId) ? previous.filter((id) => id !== userId) : [...previous, userId],
+    );
+  };
+
+  const handleSubmit = async (): Promise<void> => {
+    const amountPaise = parseAmountToPaise(amountText);
+    if (amountPaise === null || amountPaise <= 0) {
+      setErrorMessage('Enter an amount greater than zero.');
+      return;
+    }
+    if (!paidById) {
+      setErrorMessage('Pick who paid.');
+      return;
+    }
+    if (participantIds.length === 0) {
+      setErrorMessage('Pick at least one person who shares this expense.');
+      return;
+    }
+    setErrorMessage(null);
+    setSubmitting(true);
+    try {
+      const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
+      await client.createExpense(ledgerId, {
+        paidById,
+        participantIds,
+        amountPaise,
+        category,
+        note: note.trim(),
+        happenedOn: toDateString(happenedOn),
+      });
+      router.replace('/');
+    } catch (error) {
+      if (error instanceof ApiClientError && error.status === 401) {
+        setErrorMessage('Your session has expired. Sign out and sign in again.');
+      } else if (error instanceof ApiClientError) {
+        setErrorMessage(error.message);
+      } else {
+        setErrorMessage('Something went wrong while saving. Try again.');
+      }
+      setSubmitting(false);
+    }
+  };
+
+  if (!ledgerId) {
+    return (
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <Text style={styles.title}>Kaesu</Text>
+        <View style={styles.card}>
+          <Text style={styles.bodyText}>Missing ledger. Go back and open the ledger again.</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back to your ledger"
+          onPress={() => router.replace('/')}
+          style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.primaryButtonText}>Back to your ledger</Text>
+        </Pressable>
+      </ScrollView>
+    );
+  }
+
+  if (loadState === 'loading') {
+    return (
+      <View style={[styles.screen, styles.centered]}>
+        <Text style={styles.mutedText}>Loading the ledger…</Text>
+      </View>
+    );
+  }
+
+  if (loadState === 'error') {
+    return (
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <Text style={styles.title}>Kaesu</Text>
+        <View style={styles.card}>
+          <Text style={styles.bodyText}>{loadError}</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Retry loading the ledger"
+          onPress={() => {
+            setLoadState('loading');
+            setAttempt((value) => value + 1);
+          }}
+          style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.primaryButtonText}>Try again</Text>
+        </Pressable>
+      </ScrollView>
+    );
+  }
+
+  const amountPaise = parseAmountToPaise(amountText);
+  const nameSuffix = (member: LedgerMember): string =>
+    member.userId === currentUserId ? ' (You)' : '';
+
+  return (
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+    >
+      <View style={styles.header}>
+        <Text style={styles.title}>Kaesu</Text>
+        <Text style={styles.subtitle}>Add an expense to {ledgerName}</Text>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.fieldLabel}>Amount</Text>
+        <TextInput
+          accessibilityLabel="Amount in rupees"
+          editable={!submitting}
+          keyboardType="decimal-pad"
+          onChangeText={setAmountText}
+          placeholder="0"
+          placeholderTextColor={colors.inkMuted}
+          style={styles.amountInput}
+          value={amountText}
+        />
+        {amountPaise !== null && amountPaise > 0 ? (
+          <Text style={styles.mutedText}>{formatPaise(amountPaise)} total</Text>
+        ) : null}
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.heading}>Who paid</Text>
+        {members.map((member) => (
+          <MemberRow
+            key={`payer-${member.userId}`}
+            label={`${member.name}${nameSuffix(member)}`}
+            selected={paidById === member.userId}
+            selectionKind="radio"
+            onPress={() => setPaidById(member.userId)}
+          />
+        ))}
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.heading}>Who shares it</Text>
+        {members.map((member) => (
+          <MemberRow
+            key={`share-${member.userId}`}
+            label={`${member.name}${nameSuffix(member)}`}
+            selected={participantIds.includes(member.userId)}
+            selectionKind="checkbox"
+            onPress={() => toggleParticipant(member.userId)}
+          />
+        ))}
+        <Text style={styles.mutedText}>
+          {participantIds.length} of {members.length} sharing · split equally
+        </Text>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.heading}>Category</Text>
+        <View style={styles.chipRow}>
+          {EXPENSE_CATEGORY_KEYS.map((key) => {
+            const isSelected = category === key;
+            return (
+              <Pressable
+                key={key}
+                accessibilityRole="radio"
+                accessibilityLabel={labelOfCategory(key)}
+                accessibilityState={{ selected: isSelected }}
+                onPress={() => setCategory(key)}
+                style={[styles.categoryChip, isSelected && styles.categoryChipSelected]}
+              >
+                <Text
+                  style={[styles.categoryChipText, isSelected && styles.categoryChipTextSelected]}
+                >
+                  {labelOfCategory(key)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.heading}>When it happened</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Change the expense date"
+          onPress={() => setShowDatePicker(true)}
+          style={({ pressed }) => [styles.dateButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.bodyText}>{formatDateLabel(toDateString(happenedOn))}</Text>
+          <Text style={styles.linkText}>Change</Text>
+        </Pressable>
+        {showDatePicker ? (
+          <DateTimePicker
+            mode="date"
+            value={happenedOn}
+            maximumDate={maximumDate}
+            onChange={(_event, date) => {
+              setShowDatePicker(false);
+              if (date) {
+                setHappenedOn(date);
+              }
+            }}
+          />
+        ) : null}
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.fieldLabel}>Note (optional)</Text>
+        <TextInput
+          accessibilityLabel="Expense note"
+          editable={!submitting}
+          maxLength={280}
+          onChangeText={setNote}
+          placeholder="What was it for?"
+          placeholderTextColor={colors.inkMuted}
+          style={styles.input}
+          value={note}
+        />
+      </View>
+
+      {errorMessage ? (
+        <Text accessibilityRole="alert" style={styles.errorText}>
+          {errorMessage}
+        </Text>
+      ) : null}
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Save expense"
+        disabled={submitting}
+        onPress={() => void handleSubmit()}
+        style={({ pressed }) => [
+          styles.primaryButton,
+          pressed && styles.pressed,
+          submitting && styles.busyButton,
+        ]}
+      >
+        <Text style={styles.primaryButtonText}>{submitting ? 'Saving…' : 'Save expense'}</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}
+
+function MemberRow({
+  label,
+  selected,
+  selectionKind,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  selectionKind: 'radio' | 'checkbox';
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole={selectionKind === 'radio' ? 'radio' : 'checkbox'}
+      accessibilityLabel={label}
+      accessibilityState={{ checked: selected, selected }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.memberRow, pressed && styles.pressed]}
+    >
+      <View
+        style={[
+          styles.selectionBox,
+          selectionKind === 'radio' && styles.radioBox,
+          selected && styles.selectionBoxSelected,
+        ]}
+      >
+        {selected ? (
+          <Text style={styles.selectionMark}>{selectionKind === 'radio' ? '●' : '✓'}</Text>
+        ) : null}
+      </View>
+      <Text style={styles.bodyText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    backgroundColor: colors.background,
+    flex: 1,
+  },
+  centered: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.md,
+  },
+  content: {
+    gap: spacing.lg,
+    padding: spacing.md,
+  },
+  header: {
+    gap: spacing.xs,
+  },
+  title: {
+    color: colors.ink,
+    fontSize: fontSize.title,
+    fontWeight: '700',
+  },
+  subtitle: {
+    color: colors.inkMuted,
+    fontSize: fontSize.body,
+  },
+  mutedText: {
+    color: colors.inkMuted,
+    fontSize: fontSize.body,
+  },
+  bodyText: {
+    color: colors.ink,
+    fontSize: fontSize.body,
+  },
+  heading: {
+    color: colors.ink,
+    fontSize: fontSize.heading,
+    fontWeight: '600',
+  },
+  fieldLabel: {
+    color: colors.ink,
+    fontSize: fontSize.body,
+    fontWeight: '600',
+  },
+  section: {
+    gap: spacing.sm,
+  },
+  amountInput: {
+    backgroundColor: colors.card,
+    borderColor: colors.border,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    color: colors.ink,
+    fontSize: fontSize.amount,
+    fontVariant: ['tabular-nums'],
+    fontWeight: '700',
+    minHeight: 56,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  input: {
+    backgroundColor: colors.card,
+    borderColor: colors.border,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    color: colors.ink,
+    fontSize: fontSize.body,
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  memberRow: {
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    borderColor: colors.border,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.md,
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  selectionBox: {
+    alignItems: 'center',
+    borderColor: colors.accent,
+    borderRadius: radius.chip,
+    borderWidth: 2,
+    height: 24,
+    justifyContent: 'center',
+    width: 24,
+  },
+  radioBox: {
+    borderRadius: radius.pill,
+  },
+  selectionBoxSelected: {
+    backgroundColor: colors.accent,
+  },
+  selectionMark: {
+    color: colors.card,
+    fontSize: fontSize.caption,
+    fontWeight: '700',
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  categoryChip: {
+    alignItems: 'center',
+    backgroundColor: colors.butter,
+    borderRadius: radius.pill,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  categoryChipSelected: {
+    backgroundColor: colors.accent,
+  },
+  categoryChipText: {
+    color: colors.ink,
+    fontSize: fontSize.body,
+    fontWeight: '600',
+  },
+  categoryChipTextSelected: {
+    color: colors.card,
+  },
+  dateButton: {
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    borderColor: colors.border,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  linkText: {
+    color: colors.accent,
+    fontSize: fontSize.body,
+    fontWeight: '600',
+  },
+  card: {
+    backgroundColor: colors.card,
+    borderColor: colors.border,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    padding: spacing.md,
+  },
+  primaryButton: {
+    alignItems: 'center',
+    backgroundColor: colors.accent,
+    borderRadius: radius.card,
+    justifyContent: 'center',
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+  },
+  primaryButtonText: {
+    color: colors.card,
+    fontSize: fontSize.body,
+    fontWeight: '700',
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+  busyButton: {
+    opacity: 0.6,
+  },
+  errorText: {
+    color: colors.youOwe,
+    fontSize: fontSize.body,
+    fontWeight: '600',
+  },
+});

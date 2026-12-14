@@ -24,7 +24,8 @@ export default function SignIn() {
   const router = useRouter();
   const { redirect } = useLocalSearchParams<{ redirect?: string }>();
   const afterAuthPath =
-    typeof redirect === 'string' && (redirect === '/join' || redirect.startsWith('/join/'))
+    typeof redirect === 'string' &&
+    (redirect === '/join' || redirect.startsWith('/join/') || redirect.startsWith('/expenses/new'))
       ? redirect
       : '/';
   const { isLoaded, isSignedIn } = useAuth();
