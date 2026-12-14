@@ -181,3 +181,12 @@ Locked product decisions, 2026-12-14. Format follows Tabi's `docs/decisions.md`.
 **Decision.** Server push through Expo Notifications: the app registers an Expo push token per user and device with the server, the server sends through Expo's push service, and FCM delivers on Android. Notification bodies stay generic; ledger and expense IDs ride in the data payload so a tap routes to the right screen in Kaesu. Nothing records a notification as read or done on delivery; taps and feed state stay in the app.
 **Rejected.** Gotify for end users: missed rent and bill reminders are the failure mode that matters, and they would hinge on each roommate exempting a second app from battery killing. On-device polling copied from Shikai: Kaesu's server knows about an expense the moment it is logged, so polling trades instant delivery for 15-minutes-plus drift and idle battery and network cost for no benefit.
 **Consequences.** A push token table joins the schema. Gotify remains an option later for operator alerts to Atharv only (for example cron auto-log failures on his own phone), and is not product scope.
+
+## D-021: Palette switches from Soda Fizz to Matcha Milk
+
+**Date:** 2026-12-14 · **Status:** Accepted, supersedes the palette part of D-009 (the name Kaesu stands)
+
+**Context.** D-009 locked the Soda Fizz palette on taste in chat, before any screen existed. The first home screen rendered in Soda Fizz read generic on device, and Atharv rejected the look after seeing it.
+**Decision.** Palette: Matcha Milk. Background `#F3F7EE`, surface `#E7F0DD`, accent `#5B7F43`, butter highlight `#F6D186`, ink `#21301C`. The accent green does double duty in money screens: green already reads as "you are owed", so the palette carries meaning and not just color. Debt-state text uses deepened shades for contrast at small sizes: a deep matcha green for money owed to you and a deep warm coral for money you owe. Cards stay white on the pale surfaces.
+**Rejected.** Soda Fizz (D-009): the most playful of the four candidate palettes and the easiest to look generic, which is how the first screen read. Sorbet and Butter and Ink remain recorded candidates in the spec discussion if Matcha Milk fails on device too.
+**Consequences.** Theme tokens live in `src/constants/theme.ts`. Safe area and keyboard avoidance sit at the root layout (`SafeAreaView` plus `KeyboardAvoidingView` inside `SafeAreaProvider`), so every screen inherits them and form screens do not re-add them per screen.

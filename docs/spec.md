@@ -49,7 +49,7 @@ Notifications target the people an entry touches: participants and the payer hea
 
 ## Brand and design direction
 
-Name: **Kaesu**. Theme: **Soda Fizz** pastel palette. Background `#F3F6FF`, surface `#E3EAFF`, accent `#5B6ED6`, lilac `#CDB4E8`, pink `#F5A9BC`, ink `#232946`. Pastel surfaces with near-black ink for text and amounts. Debt states use deeper tones for contrast on the pale surfaces: deep teal for money owed to you, deep coral for money you owe.
+Name: **Kaesu**. Theme: **Matcha Milk** palette (D-021, superseding D-009). Background `#F3F7EE`, surface `#E7F0DD`, accent `#5B7F43`, butter highlight `#F6D186`, ink `#21301C`. Calm milky greens with near-black green ink for text and amounts. The green accent does double duty in money screens: green already reads as "you are owed", so debt amounts use deepened shades of that green (owed to you) and a warm coral (you owe) for small-text contrast on the pale surfaces.
 
 Design principles, from the Emil Kowalski skill (emil-design-eng): cohesion across name, palette, motion, and copy; unseen details compound; restraint on daily actions. Adding an expense happens hundreds of times, so it gets no animation delay and instant press feedback. Delight is reserved for rare moments, like settling up to zero. Custom ease-out curves, UI motion under 300ms, springs for interruptible gestures, reduced-motion support. The expense entry flow (amount, who paid, who shares, category, date, note, recurring) is the screen that carries the product and gets the most design attention.
 
