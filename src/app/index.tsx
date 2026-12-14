@@ -1,93 +1,242 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useAuth, useClerk, useUser } from '@clerk/expo';
+import { Redirect } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
-import { formatPaise } from '@/lib/format';
 import {
-  computeLedgerTransfers,
-  computeNetPositions,
-  type LedgerExpense,
-  type LedgerSettlement,
-} from '@/lib/ledger';
+  ApiClientError,
+  createApiClient,
+  resolveApiBaseUrl,
+  type Expense,
+  type LedgerBalances,
+  type LedgerMember,
+  type LedgerSummary,
+} from '@/lib/api';
+import { labelOfCategory } from '@/lib/categories';
+import { formatPaise } from '@/lib/format';
 
-const CURRENT_USER_ID = 'atharv';
-
-const memberNames: Readonly<Record<string, string>> = {
-  atharv: 'Atharv',
-  meera: 'Meera',
-  rohan: 'Rohan',
-  sana: 'Sana',
-};
-
-interface FixtureExpense extends LedgerExpense {
-  category: string;
-  note: string;
+interface HomeData {
+  ledger: LedgerSummary;
+  members: LedgerMember[];
+  balances: LedgerBalances;
+  expenses: Expense[];
 }
 
-// Fixture ledger until the backend slice lands. Amounts are integer paise (D-019).
-const expenses: readonly FixtureExpense[] = [
-  {
-    category: 'Rent',
-    note: 'Flat 402 rent',
-    paidById: 'atharv',
-    participantIds: ['atharv', 'meera', 'rohan', 'sana'],
-    amountPaise: 2400000,
-  },
-  {
-    category: 'Electricity',
-    note: 'November bill',
-    paidById: 'meera',
-    participantIds: ['atharv', 'meera', 'rohan', 'sana'],
-    amountPaise: 234000,
-  },
-  {
-    category: 'Groceries',
-    note: 'Rice, oil, vegetables',
-    paidById: 'rohan',
-    participantIds: ['atharv', 'rohan', 'sana'],
-    amountPaise: 186000,
-  },
-  {
-    category: 'Internet',
-    note: 'Monthly plan',
-    paidById: 'sana',
-    participantIds: ['atharv', 'meera', 'rohan', 'sana'],
-    amountPaise: 99900,
-  },
-  {
-    category: 'Other',
-    note: 'Meera phone recharge',
-    paidById: 'atharv',
-    participantIds: ['meera'],
-    amountPaise: 49900,
-  },
-];
+type LoadState =
+  | { kind: 'loading' }
+  | { kind: 'error'; message: string }
+  | { kind: 'no-ledger' }
+  | { kind: 'ready'; data: HomeData };
 
-const settlements: readonly LedgerSettlement[] = [
-  { fromUserId: 'sana', toUserId: 'atharv', amountPaise: 200000 },
-];
+const apiBaseUrl = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, Platform.OS);
 
-function nameOf(userId: string): string {
-  return memberNames[userId] ?? userId;
-}
-
-function labelOf(userId: string): string {
-  return userId === CURRENT_USER_ID ? 'You' : nameOf(userId);
+function loadErrorMessage(error: unknown): string {
+  if (error instanceof ApiClientError) {
+    if (error.status === 401) {
+      return 'Your session has expired. Sign out and sign in again.';
+    }
+    return error.message;
+  }
+  return 'Something went wrong while loading your ledger. Try again.';
 }
 
 export default function Index() {
-  const netPositions = computeNetPositions(expenses, settlements);
-  const transfers = computeLedgerTransfers(expenses, settlements);
-  const myNet = netPositions.get(CURRENT_USER_ID) ?? 0;
+  const { isLoaded, isSignedIn } = useAuth();
 
+  if (!isLoaded) {
+    return (
+      <View style={[styles.screen, styles.centered]}>
+        <Text style={styles.mutedText}>Loading Kaesu…</Text>
+      </View>
+    );
+  }
+
+  if (!isSignedIn) {
+    return <Redirect href="/sign-in" />;
+  }
+
+  return <HomeScreen />;
+}
+
+function HomeScreen() {
+  const { getToken } = useAuth();
+  const { user } = useUser();
+  const { signOut } = useClerk();
+
+  const [state, setState] = useState<LoadState>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  const [newLedgerName, setNewLedgerName] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+
+  const currentUserId = user?.id ?? '';
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const load = async (): Promise<void> => {
+      const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
+      await client.syncUser();
+      const ledgers = await client.listLedgers();
+      const first = ledgers.find((ledger) => ledger.status === 'active') ?? ledgers[0];
+      if (!first) {
+        if (!cancelled) {
+          setState({ kind: 'no-ledger' });
+        }
+        return;
+      }
+      const [detail, balances, expenses] = await Promise.all([
+        client.getLedger(first.id),
+        client.getBalances(first.id),
+        client.getExpenses(first.id),
+      ]);
+      if (!cancelled) {
+        setState({
+          kind: 'ready',
+          data: {
+            ledger: first,
+            members: detail.members,
+            balances,
+            expenses,
+          },
+        });
+      }
+    };
+
+    void load().catch((error: unknown) => {
+      if (!cancelled) {
+        setState({ kind: 'error', message: loadErrorMessage(error) });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [getToken, attempt]);
+
+  const handleCreateLedger = async (): Promise<void> => {
+    const name = newLedgerName.trim();
+    if (!name) {
+      setCreateError('Give the ledger a name first.');
+      return;
+    }
+    setCreateError(null);
+    setCreating(true);
+    try {
+      const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
+      await client.createLedger(name);
+      setNewLedgerName('');
+      setAttempt((value) => value + 1);
+    } catch (error) {
+      setCreateError(loadErrorMessage(error));
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleSignOut = (): void => {
+    void signOut().catch((error: unknown) => {
+      console.error('Sign out failed', error);
+    });
+  };
+
+  if (state.kind === 'loading') {
+    return (
+      <View style={[styles.screen, styles.centered]}>
+        <Text style={styles.mutedText}>Loading your ledger…</Text>
+      </View>
+    );
+  }
+
+  if (state.kind === 'error') {
+    return (
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <HeaderRow onSignOut={handleSignOut} ledgerName="Kaesu" memberCount={null} />
+        <View style={styles.card}>
+          <Text style={styles.cardText}>{state.message}</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Retry loading your ledger"
+          onPress={() => {
+            setState({ kind: 'loading' });
+            setAttempt((value) => value + 1);
+          }}
+          style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.primaryButtonText}>Try again</Text>
+        </Pressable>
+      </ScrollView>
+    );
+  }
+
+  if (state.kind === 'no-ledger') {
+    return (
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        <HeaderRow onSignOut={handleSignOut} ledgerName="Kaesu" memberCount={null} />
+        <View style={styles.section}>
+          <Text style={styles.heading}>Create your first ledger</Text>
+          <Text style={styles.mutedText}>
+            One ledger per home or friend group. You can invite people after you create it.
+          </Text>
+          <Text style={styles.fieldLabel}>Ledger name</Text>
+          <TextInput
+            accessibilityLabel="Ledger name"
+            editable={!creating}
+            onChangeText={setNewLedgerName}
+            placeholder="Flat 402"
+            placeholderTextColor={colors.inkMuted}
+            style={styles.input}
+            value={newLedgerName}
+          />
+          {createError ? (
+            <Text accessibilityRole="alert" style={styles.errorText}>
+              {createError}
+            </Text>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Create ledger"
+            disabled={creating}
+            onPress={() => void handleCreateLedger()}
+            style={({ pressed }) => [
+              styles.primaryButton,
+              pressed && styles.pressed,
+              creating && styles.busyButton,
+            ]}
+          >
+            <Text style={styles.primaryButtonText}>{creating ? 'Creating…' : 'Create ledger'}</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+    );
+  }
+
+  const { data } = state;
+  const nameById = new Map(data.members.map((member) => [member.userId, member.name]));
+  const nameOf = (userId: string): string =>
+    nameById.get(userId) ??
+    data.balances.positions.find((p) => p.userId === userId)?.name ??
+    userId;
+  const labelOf = (userId: string): string => (userId === currentUserId ? 'You' : nameOf(userId));
+
+  const myPosition = data.balances.positions.find((position) => position.userId === currentUserId);
+  const myNet = myPosition?.netPaise ?? 0;
   const summaryLabel = myNet > 0 ? "You're owed" : myNet < 0 ? 'You owe' : 'All settled up';
   const summaryColor = myNet > 0 ? colors.owedToYou : myNet < 0 ? colors.youOwe : colors.ink;
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Kaesu</Text>
-        <Text style={styles.subtitle}>Flat 402 · 4 members · INR</Text>
-      </View>
+      <HeaderRow
+        onSignOut={handleSignOut}
+        ledgerName={data.ledger.name}
+        memberCount={data.members.length}
+      />
 
       <View style={styles.summaryCard}>
         <Text style={styles.summaryLabel}>{summaryLabel}</Text>
@@ -95,20 +244,20 @@ export default function Index() {
           <Text style={[styles.summaryAmount, { color: summaryColor }]}>{formatPaise(myNet)}</Text>
         ) : null}
         <Text style={styles.summaryCaption}>
-          Simplified from {expenses.length} expenses and {settlements.length} settlement
+          Balances update as expenses and settlements are logged.
         </Text>
       </View>
 
       <View style={styles.section}>
         <Text style={styles.heading}>Who pays whom</Text>
-        {transfers.length === 0 ? (
+        {data.balances.transfers.length === 0 ? (
           <View style={styles.card}>
             <Text style={styles.cardText}>Nobody owes anybody. All settled up.</Text>
           </View>
         ) : (
-          transfers.map((transfer) => {
-            const isToMe = transfer.toUserId === CURRENT_USER_ID;
-            const isFromMe = transfer.fromUserId === CURRENT_USER_ID;
+          data.balances.transfers.map((transfer) => {
+            const isToMe = transfer.toUserId === currentUserId;
+            const isFromMe = transfer.fromUserId === currentUserId;
             const amountColor = isToMe ? colors.owedToYou : isFromMe ? colors.youOwe : colors.ink;
             return (
               <View key={`${transfer.fromUserId}-${transfer.toUserId}`} style={styles.card}>
@@ -126,107 +275,179 @@ export default function Index() {
 
       <View style={styles.section}>
         <Text style={styles.heading}>Recent activity</Text>
-        {expenses.map((expense) => (
-          <View key={expense.note} style={styles.expenseCard}>
-            <View style={styles.chip}>
-              <Text style={styles.chipText}>{expense.category}</Text>
-            </View>
-            <View style={styles.expenseRow}>
-              <View style={styles.expenseMain}>
-                <Text style={styles.expenseNote}>{expense.note}</Text>
-                <Text style={styles.expenseMeta}>
-                  Paid by {labelOf(expense.paidById)} · shared by{' '}
-                  {expense.participantIds.map(labelOf).join(', ')}
-                </Text>
-              </View>
-              <Text style={styles.expenseAmount}>{formatPaise(expense.amountPaise)}</Text>
-            </View>
+        {data.expenses.length === 0 ? (
+          <View style={styles.card}>
+            <Text style={styles.cardText}>
+              No expenses yet. Log the first shared bill when money moves.
+            </Text>
           </View>
-        ))}
+        ) : (
+          data.expenses.map((expense) => (
+            <View key={expense.id} style={styles.expenseCard}>
+              <View style={styles.chip}>
+                <Text style={styles.chipText}>{labelOfCategory(expense.category)}</Text>
+              </View>
+              <View style={styles.expenseRow}>
+                <View style={styles.expenseMain}>
+                  <Text style={styles.expenseNote}>
+                    {expense.note.trim() ? expense.note : labelOfCategory(expense.category)}
+                  </Text>
+                  <Text style={styles.expenseMeta}>
+                    Paid by {labelOf(expense.paidById)} · shared by{' '}
+                    {expense.participantIds.map(labelOf).join(', ')}
+                  </Text>
+                </View>
+                <Text style={styles.expenseAmount}>{formatPaise(expense.amountPaise)}</Text>
+              </View>
+            </View>
+          ))
+        )}
       </View>
     </ScrollView>
   );
 }
 
+function HeaderRow({
+  ledgerName,
+  memberCount,
+  onSignOut,
+}: {
+  ledgerName: string;
+  memberCount: number | null;
+  onSignOut: () => void;
+}) {
+  return (
+    <View style={styles.headerRow}>
+      <View style={styles.headerText}>
+        <Text style={styles.title}>Kaesu</Text>
+        <Text style={styles.subtitle}>
+          {memberCount === null ? ledgerName : `${ledgerName} · ${memberCount} members · INR`}
+        </Text>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Sign out"
+        hitSlop={8}
+        onPress={onSignOut}
+        style={styles.signOutButton}
+      >
+        <Text style={styles.signOutText}>Sign out</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: {
-    flex: 1,
     backgroundColor: colors.background,
+    flex: 1,
+  },
+  centered: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.md,
   },
   content: {
-    padding: spacing.md,
     gap: spacing.lg,
+    padding: spacing.md,
   },
-  header: {
+  headerRow: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  headerText: {
+    flexShrink: 1,
     gap: spacing.xs,
   },
   title: {
+    color: colors.ink,
     fontSize: fontSize.title,
     fontWeight: '700',
-    color: colors.ink,
   },
   subtitle: {
-    fontSize: fontSize.body,
     color: colors.inkMuted,
+    fontSize: fontSize.body,
+  },
+  signOutButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: spacing.sm,
+  },
+  signOutText: {
+    color: colors.accent,
+    fontSize: fontSize.body,
+    fontWeight: '600',
+  },
+  mutedText: {
+    color: colors.inkMuted,
+    fontSize: fontSize.body,
+  },
+  errorText: {
+    color: colors.youOwe,
+    fontSize: fontSize.body,
+    fontWeight: '600',
   },
   summaryCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.card,
-    padding: spacing.lg,
     gap: spacing.sm,
+    padding: spacing.lg,
   },
   summaryLabel: {
+    color: colors.accent,
     fontSize: fontSize.caption,
     fontWeight: '600',
     letterSpacing: 1,
     textTransform: 'uppercase',
-    color: colors.accent,
   },
   summaryAmount: {
     fontSize: fontSize.amount,
-    fontWeight: '700',
     fontVariant: ['tabular-nums'],
+    fontWeight: '700',
   },
   summaryCaption: {
-    fontSize: fontSize.caption,
     color: colors.inkMuted,
+    fontSize: fontSize.caption,
   },
   section: {
     gap: spacing.sm,
   },
   heading: {
+    color: colors.ink,
     fontSize: fontSize.heading,
     fontWeight: '600',
-    color: colors.ink,
   },
   card: {
+    alignItems: 'center',
     backgroundColor: colors.card,
     borderColor: colors.border,
-    borderWidth: 1,
     borderRadius: radius.card,
-    padding: spacing.md,
+    borderWidth: 1,
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
     gap: spacing.md,
+    justifyContent: 'space-between',
+    padding: spacing.md,
   },
   cardText: {
+    color: colors.ink,
     flexShrink: 1,
     fontSize: fontSize.body,
-    color: colors.ink,
   },
   cardAmount: {
     fontSize: fontSize.body,
-    fontWeight: '700',
     fontVariant: ['tabular-nums'],
+    fontWeight: '700',
   },
   expenseCard: {
     backgroundColor: colors.card,
     borderColor: colors.border,
-    borderWidth: 1,
     borderRadius: radius.card,
-    padding: spacing.md,
+    borderWidth: 1,
     gap: spacing.sm,
+    padding: spacing.md,
   },
   chip: {
     alignSelf: 'flex-start',
@@ -236,33 +457,67 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs,
   },
   chipText: {
+    color: colors.ink,
     fontSize: fontSize.caption,
     fontWeight: '600',
-    color: colors.ink,
   },
   expenseRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
     gap: spacing.md,
+    justifyContent: 'space-between',
   },
   expenseMain: {
     flexShrink: 1,
     gap: spacing.xs,
   },
   expenseNote: {
+    color: colors.ink,
     fontSize: fontSize.body,
     fontWeight: '600',
-    color: colors.ink,
   },
   expenseMeta: {
-    fontSize: fontSize.caption,
     color: colors.inkMuted,
+    fontSize: fontSize.caption,
   },
   expenseAmount: {
+    color: colors.ink,
+    fontSize: fontSize.body,
+    fontVariant: ['tabular-nums'],
+    fontWeight: '700',
+  },
+  fieldLabel: {
+    color: colors.ink,
+    fontSize: fontSize.body,
+    fontWeight: '600',
+  },
+  input: {
+    backgroundColor: colors.card,
+    borderColor: colors.border,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    color: colors.ink,
+    fontSize: fontSize.body,
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  primaryButton: {
+    alignItems: 'center',
+    backgroundColor: colors.accent,
+    borderRadius: radius.card,
+    justifyContent: 'center',
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+  },
+  primaryButtonText: {
+    color: colors.card,
     fontSize: fontSize.body,
     fontWeight: '700',
-    color: colors.ink,
-    fontVariant: ['tabular-nums'],
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+  busyButton: {
+    opacity: 0.6,
   },
 });
