@@ -1,0 +1,166 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { ApiClientError, createApiClient, resolveApiBaseUrl } from '../api';
+import { labelOfCategory } from '../categories';
+
+interface CapturedCall {
+  url: string;
+  init: RequestInit | undefined;
+}
+
+function jsonResponse(status: number, body: unknown): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: () => Promise.resolve(body),
+  } as unknown as Response;
+}
+
+function makeClient(handler: (call: CapturedCall) => Promise<Response>) {
+  const calls: CapturedCall[] = [];
+  const fetchFn = vi.fn((input: string, init?: RequestInit) => {
+    const call: CapturedCall = { url: input, init };
+    calls.push(call);
+    return handler(call);
+  });
+  const client = createApiClient({
+    baseUrl: 'http://api.test/',
+    getToken: () => Promise.resolve('tok-123'),
+    fetchFn,
+  });
+  return { client, calls };
+}
+
+describe('resolveApiBaseUrl', () => {
+  it('uses the explicit value and drops trailing slashes', () => {
+    expect(resolveApiBaseUrl(' http://192.168.1.10:3001/ ', 'android')).toBe(
+      'http://192.168.1.10:3001',
+    );
+  });
+
+  it('routes Android emulator traffic to the host machine', () => {
+    expect(resolveApiBaseUrl(undefined, 'android')).toBe('http://10.0.2.2:3001');
+  });
+
+  it('uses localhost off Android', () => {
+    expect(resolveApiBaseUrl('', 'ios')).toBe('http://localhost:3001');
+    expect(resolveApiBaseUrl(undefined, 'web')).toBe('http://localhost:3001');
+  });
+});
+
+describe('api client', () => {
+  it('syncs the user with the bearer token', async () => {
+    const { client, calls } = makeClient(() =>
+      Promise.resolve(
+        jsonResponse(200, {
+          user: { id: 'user1', name: 'Atharv', email: 'a@example.com', upiId: null },
+        }),
+      ),
+    );
+
+    const user = await client.syncUser();
+
+    expect(user).toEqual({ id: 'user1', name: 'Atharv', email: 'a@example.com', upiId: null });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe('http://api.test/auth/sync');
+    expect(calls[0]?.init?.method).toBe('POST');
+    const headers = calls[0]?.init?.headers as Record<string, string>;
+    expect(headers.authorization).toBe('Bearer tok-123');
+  });
+
+  it('parses ledgers, balances and expenses', async () => {
+    const { client } = makeClient((call) => {
+      if (call.url.endsWith('/ledgers')) {
+        return Promise.resolve(
+          jsonResponse(200, {
+            ledgers: [{ id: 'l1', name: 'Flat 402', status: 'active', memberCount: 2 }],
+          }),
+        );
+      }
+      if (call.url.endsWith('/balances')) {
+        return Promise.resolve(
+          jsonResponse(200, {
+            positions: [
+              { userId: 'u1', name: 'Atharv', status: 'active', isFormer: false, netPaise: 500 },
+              { userId: 'u2', name: 'Meera', status: 'active', isFormer: false, netPaise: -500 },
+            ],
+            transfers: [{ fromUserId: 'u2', toUserId: 'u1', amountPaise: 500 }],
+          }),
+        );
+      }
+      return Promise.resolve(
+        jsonResponse(200, {
+          expenses: [
+            {
+              id: 'e1',
+              ledgerId: 'l1',
+              paidById: 'u1',
+              paidByName: 'Atharv',
+              participantIds: ['u1', 'u2'],
+              amountPaise: 100000,
+              category: 'rent',
+              note: 'December rent',
+              happenedOn: '2026-12-05',
+            },
+          ],
+        }),
+      );
+    });
+
+    await expect(client.listLedgers()).resolves.toEqual([
+      { id: 'l1', name: 'Flat 402', status: 'active', memberCount: 2 },
+    ]);
+    const balances = await client.getBalances('l1');
+    expect(balances.positions[0]?.netPaise).toBe(500);
+    expect(balances.transfers).toEqual([{ fromUserId: 'u2', toUserId: 'u1', amountPaise: 500 }]);
+    const expenses = await client.getExpenses('l1');
+    expect(expenses[0]?.participantIds).toEqual(['u1', 'u2']);
+    expect(expenses[0]?.paidByName).toBe('Atharv');
+  });
+
+  it('surfaces the server error message and status', async () => {
+    const { client } = makeClient(() =>
+      Promise.resolve(jsonResponse(401, { error: 'Unauthorized' })),
+    );
+
+    await expect(client.listLedgers()).rejects.toEqual(new ApiClientError(401, 'Unauthorized'));
+  });
+
+  it('falls back to a plain message when the error body is not JSON', async () => {
+    const { client } = makeClient(() =>
+      Promise.resolve({
+        ok: false,
+        status: 500,
+        json: () => Promise.reject(new Error('nope')),
+      } as unknown as Response),
+    );
+
+    await expect(client.listLedgers()).rejects.toEqual(
+      new ApiClientError(500, 'The server ran into a problem. Try again in a moment.'),
+    );
+  });
+
+  it('reports a network failure as status 0', async () => {
+    const { client } = makeClient(() => Promise.reject(new Error('socket closed')));
+
+    const error = await client.listLedgers().catch((thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(ApiClientError);
+    expect((error as ApiClientError).status).toBe(0);
+    expect((error as ApiClientError).message).toContain('Could not reach the server');
+  });
+
+  it('rejects a success reply with the wrong shape', async () => {
+    const { client } = makeClient(() => Promise.resolve(jsonResponse(200, { ledgers: 'nope' })));
+
+    await expect(client.listLedgers()).rejects.toBeInstanceOf(ApiClientError);
+  });
+});
+
+describe('labelOfCategory', () => {
+  it('labels locked categories and falls back to Other', () => {
+    expect(labelOfCategory('rent')).toBe('Rent');
+    expect(labelOfCategory('eating_out')).toBe('Eating out');
+    expect(labelOfCategory('something_new')).toBe('Other');
+  });
+});

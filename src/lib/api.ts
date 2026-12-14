@@ -1,0 +1,342 @@
+/**
+ * Typed client for the Kaesu server API (Express 5 + SQLite, decision D-012).
+ * Amounts stay integer paise end to end (D-019). Every response is checked
+ * at this boundary before the UI sees it.
+ */
+
+export class ApiClientError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'ApiClientError';
+    this.status = status;
+  }
+}
+
+export interface SyncedUser {
+  id: string;
+  name: string;
+  email: string;
+  upiId: string | null;
+}
+
+export interface LedgerSummary {
+  id: string;
+  name: string;
+  status: 'active' | 'former';
+  memberCount: number;
+}
+
+export interface LedgerDetail {
+  id: string;
+  name: string;
+  createdById: string;
+}
+
+export interface LedgerMember {
+  userId: string;
+  name: string;
+  email: string;
+  upiId: string | null;
+  status: 'active' | 'former';
+}
+
+export interface BalancePosition {
+  userId: string;
+  name: string;
+  status: 'active' | 'former';
+  isFormer: boolean;
+  netPaise: number;
+}
+
+export interface BalanceTransfer {
+  fromUserId: string;
+  toUserId: string;
+  amountPaise: number;
+}
+
+export interface LedgerBalances {
+  positions: BalancePosition[];
+  transfers: BalanceTransfer[];
+}
+
+export interface Expense {
+  id: string;
+  ledgerId: string;
+  paidById: string;
+  paidByName: string;
+  participantIds: string[];
+  amountPaise: number;
+  category: string;
+  note: string;
+  happenedOn: string;
+}
+
+export interface KaesuApi {
+  syncUser(): Promise<SyncedUser>;
+  listLedgers(): Promise<LedgerSummary[]>;
+  createLedger(name: string): Promise<LedgerDetail>;
+  getLedger(ledgerId: string): Promise<{ ledger: LedgerDetail; members: LedgerMember[] }>;
+  getBalances(ledgerId: string): Promise<LedgerBalances>;
+  getExpenses(ledgerId: string): Promise<Expense[]>;
+}
+
+type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
+
+export interface ApiClientDeps {
+  baseUrl: string;
+  getToken: () => Promise<string | null>;
+  fetchFn?: FetchFn;
+}
+
+/**
+ * API base URL: explicit env value wins, otherwise the Android emulator
+ * reaches the host machine at 10.0.2.2 and every other target uses localhost.
+ */
+export function resolveApiBaseUrl(explicit: string | undefined, os: string): string {
+  const trimmed = explicit?.trim();
+  if (trimmed) {
+    return trimmed.replace(/\/+$/, '');
+  }
+  return os === 'android' ? 'http://10.0.2.2:3001' : 'http://localhost:3001';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function malformed(status: number): ApiClientError {
+  return new ApiClientError(status, 'The server sent a reply the app could not read. Try again.');
+}
+
+function stringField(record: Record<string, unknown>, key: string, status: number): string {
+  const value = record[key];
+  if (typeof value !== 'string') {
+    throw malformed(status);
+  }
+  return value;
+}
+
+function nullableStringField(
+  record: Record<string, unknown>,
+  key: string,
+  status: number,
+): string | null {
+  const value = record[key];
+  if (value === null || typeof value === 'string') {
+    return value;
+  }
+  throw malformed(status);
+}
+
+function numberField(record: Record<string, unknown>, key: string, status: number): number {
+  const value = record[key];
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw malformed(status);
+  }
+  return value;
+}
+
+function booleanField(record: Record<string, unknown>, key: string, status: number): boolean {
+  const value = record[key];
+  if (typeof value !== 'boolean') {
+    throw malformed(status);
+  }
+  return value;
+}
+
+function recordField(
+  record: Record<string, unknown>,
+  key: string,
+  status: number,
+): Record<string, unknown> {
+  const value = record[key];
+  if (!isRecord(value)) {
+    throw malformed(status);
+  }
+  return value;
+}
+
+function arrayField(record: Record<string, unknown>, key: string, status: number): unknown[] {
+  const value = record[key];
+  if (!Array.isArray(value)) {
+    throw malformed(status);
+  }
+  return value;
+}
+
+function stringArrayField(record: Record<string, unknown>, key: string, status: number): string[] {
+  return arrayField(record, key, status).map((entry) => {
+    if (typeof entry !== 'string') {
+      throw malformed(status);
+    }
+    return entry;
+  });
+}
+
+function recordsOf(value: unknown, status: number): Record<string, unknown>[] {
+  if (!Array.isArray(value)) {
+    throw malformed(status);
+  }
+  return value.map((entry) => {
+    if (!isRecord(entry)) {
+      throw malformed(status);
+    }
+    return entry;
+  });
+}
+
+function membershipStatus(value: string, status: number): 'active' | 'former' {
+  if (value === 'active' || value === 'former') {
+    return value;
+  }
+  throw malformed(status);
+}
+
+function fallbackMessage(status: number): string {
+  if (status === 401) {
+    return 'Your session has expired. Sign in again.';
+  }
+  if (status === 400) {
+    return 'That did not look right. Check the details and try again.';
+  }
+  if (status === 404) {
+    return 'That ledger could not be found.';
+  }
+  if (status === 409) {
+    return 'That conflicts with what is already saved.';
+  }
+  if (status >= 500) {
+    return 'The server ran into a problem. Try again in a moment.';
+  }
+  return `The request failed (${status}). Try again.`;
+}
+
+export function createApiClient(deps: ApiClientDeps): KaesuApi {
+  const fetchFn: FetchFn = deps.fetchFn ?? ((input, init) => fetch(input, init));
+  const baseUrl = deps.baseUrl.replace(/\/+$/, '');
+
+  async function request(path: string, init?: RequestInit): Promise<unknown> {
+    const token = await deps.getToken();
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    if (token) {
+      headers.authorization = `Bearer ${token}`;
+    }
+
+    let response: Response;
+    try {
+      response = await fetchFn(`${baseUrl}${path}`, { ...init, headers });
+    } catch {
+      throw new ApiClientError(
+        0,
+        'Could not reach the server. Check that the API is running and try again.',
+      );
+    }
+
+    const body: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+      const message =
+        isRecord(body) && typeof body.error === 'string'
+          ? body.error
+          : fallbackMessage(response.status);
+      throw new ApiClientError(response.status, message);
+    }
+    if (!isRecord(body)) {
+      throw malformed(response.status);
+    }
+    return body;
+  }
+
+  return {
+    async syncUser(): Promise<SyncedUser> {
+      const body = await request('/auth/sync', { method: 'POST' });
+      const user = recordField(body as Record<string, unknown>, 'user', 200);
+      return {
+        id: stringField(user, 'id', 200),
+        name: stringField(user, 'name', 200),
+        email: stringField(user, 'email', 200),
+        upiId: nullableStringField(user, 'upiId', 200),
+      };
+    },
+
+    async listLedgers(): Promise<LedgerSummary[]> {
+      const body = await request('/ledgers');
+      const record = body as Record<string, unknown>;
+      return recordsOf(arrayField(record, 'ledgers', 200), 200).map((ledger) => ({
+        id: stringField(ledger, 'id', 200),
+        name: stringField(ledger, 'name', 200),
+        status: membershipStatus(stringField(ledger, 'status', 200), 200),
+        memberCount: numberField(ledger, 'memberCount', 200),
+      }));
+    },
+
+    async createLedger(name: string): Promise<LedgerDetail> {
+      const body = await request('/ledgers', {
+        method: 'POST',
+        body: JSON.stringify({ name }),
+      });
+      const record = body as Record<string, unknown>;
+      return {
+        id: stringField(record, 'id', 201),
+        name: stringField(record, 'name', 201),
+        createdById: stringField(record, 'createdById', 201),
+      };
+    },
+
+    async getLedger(ledgerId: string): Promise<{ ledger: LedgerDetail; members: LedgerMember[] }> {
+      const body = await request(`/ledgers/${encodeURIComponent(ledgerId)}`);
+      const record = body as Record<string, unknown>;
+      const ledger = recordField(record, 'ledger', 200);
+      return {
+        ledger: {
+          id: stringField(ledger, 'id', 200),
+          name: stringField(ledger, 'name', 200),
+          createdById: stringField(ledger, 'createdById', 200),
+        },
+        members: recordsOf(arrayField(record, 'members', 200), 200).map((member) => ({
+          userId: stringField(member, 'userId', 200),
+          name: stringField(member, 'name', 200),
+          email: stringField(member, 'email', 200),
+          upiId: nullableStringField(member, 'upiId', 200),
+          status: membershipStatus(stringField(member, 'status', 200), 200),
+        })),
+      };
+    },
+
+    async getBalances(ledgerId: string): Promise<LedgerBalances> {
+      const body = await request(`/ledgers/${encodeURIComponent(ledgerId)}/balances`);
+      const record = body as Record<string, unknown>;
+      return {
+        positions: recordsOf(arrayField(record, 'positions', 200), 200).map((position) => ({
+          userId: stringField(position, 'userId', 200),
+          name: stringField(position, 'name', 200),
+          status: membershipStatus(stringField(position, 'status', 200), 200),
+          isFormer: booleanField(position, 'isFormer', 200),
+          netPaise: numberField(position, 'netPaise', 200),
+        })),
+        transfers: recordsOf(arrayField(record, 'transfers', 200), 200).map((transfer) => ({
+          fromUserId: stringField(transfer, 'fromUserId', 200),
+          toUserId: stringField(transfer, 'toUserId', 200),
+          amountPaise: numberField(transfer, 'amountPaise', 200),
+        })),
+      };
+    },
+
+    async getExpenses(ledgerId: string): Promise<Expense[]> {
+      const body = await request(`/ledgers/${encodeURIComponent(ledgerId)}/expenses`);
+      const record = body as Record<string, unknown>;
+      return recordsOf(arrayField(record, 'expenses', 200), 200).map((expense) => ({
+        id: stringField(expense, 'id', 200),
+        ledgerId: stringField(expense, 'ledgerId', 200),
+        paidById: stringField(expense, 'paidById', 200),
+        paidByName: stringField(expense, 'paidByName', 200),
+        participantIds: stringArrayField(expense, 'participantIds', 200),
+        amountPaise: numberField(expense, 'amountPaise', 200),
+        category: stringField(expense, 'category', 200),
+        note: stringField(expense, 'note', 200),
+        happenedOn: stringField(expense, 'happenedOn', 200),
+      }));
+    },
+  };
+}
