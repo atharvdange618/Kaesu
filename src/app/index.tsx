@@ -1,4 +1,5 @@
 import { useAuth, useClerk, useUser } from '@clerk/expo';
+import * as SecureStore from 'expo-secure-store';
 import { Redirect, useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -17,6 +18,7 @@ import {
   ApiClientError,
   createApiClient,
   resolveApiBaseUrl,
+  resolveLedgerSelection,
   type CreatedInvite,
   type Expense,
   type LedgerBalances,
@@ -28,6 +30,7 @@ import { formatDateLabel, formatPaise } from '@/lib/format';
 
 interface HomeData {
   ledger: LedgerSummary;
+  ledgers: LedgerSummary[];
   members: LedgerMember[];
   balances: LedgerBalances;
   expenses: Expense[];
@@ -40,6 +43,8 @@ type LoadState =
   | { kind: 'ready'; data: HomeData };
 
 const apiBaseUrl = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, Platform.OS);
+
+const SELECTED_LEDGER_KEY = 'kaesu.selected-ledger-id';
 
 function loadErrorMessage(error: unknown): string {
   if (error instanceof ApiClientError) {
@@ -83,6 +88,11 @@ function HomeScreen() {
   const [invite, setInvite] = useState<CreatedInvite | null>(null);
   const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
+  const [selectedOverride, setSelectedOverride] = useState<string | null>(null);
+  const [showPicker, setShowPicker] = useState(false);
+  const [pickerName, setPickerName] = useState('');
+  const [pickerCreating, setPickerCreating] = useState(false);
+  const [pickerError, setPickerError] = useState<string | null>(null);
 
   const currentUserId = user?.id ?? '';
 
@@ -93,7 +103,13 @@ function HomeScreen() {
       const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
       await client.syncUser();
       const ledgers = await client.listLedgers();
-      const first = ledgers.find((ledger) => ledger.status === 'active') ?? ledgers[0];
+      let storedId: string | null = null;
+      try {
+        storedId = await SecureStore.getItemAsync(SELECTED_LEDGER_KEY);
+      } catch {
+        storedId = null;
+      }
+      const first = resolveLedgerSelection(ledgers, selectedOverride ?? storedId);
       if (!first) {
         if (!cancelled) {
           setState({ kind: 'no-ledger' });
@@ -110,6 +126,7 @@ function HomeScreen() {
           kind: 'ready',
           data: {
             ledger: first,
+            ledgers,
             members: detail.members,
             balances,
             expenses,
@@ -127,7 +144,7 @@ function HomeScreen() {
     return () => {
       cancelled = true;
     };
-  }, [getToken, attempt]);
+  }, [getToken, attempt, selectedOverride]);
 
   const handleCreateLedger = async (): Promise<void> => {
     const name = newLedgerName.trim();
@@ -172,6 +189,46 @@ function HomeScreen() {
         console.error('Share failed', error);
       },
     );
+  };
+
+  const persistSelectedLedger = (ledgerId: string): void => {
+    void SecureStore.setItemAsync(SELECTED_LEDGER_KEY, ledgerId).catch((error: unknown) => {
+      console.error('Saving the selected ledger failed', error);
+    });
+  };
+
+  const handleSwitchLedger = (ledgerId: string): void => {
+    persistSelectedLedger(ledgerId);
+    setSelectedOverride(ledgerId);
+    setShowPicker(false);
+    setInvite(null);
+    setInviteError(null);
+    setState({ kind: 'loading' });
+  };
+
+  const handleCreateInPicker = async (): Promise<void> => {
+    const name = pickerName.trim();
+    if (!name) {
+      setPickerError('Give the ledger a name first.');
+      return;
+    }
+    setPickerError(null);
+    setPickerCreating(true);
+    try {
+      const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
+      const created = await client.createLedger(name);
+      persistSelectedLedger(created.id);
+      setPickerName('');
+      setSelectedOverride(created.id);
+      setShowPicker(false);
+      setInvite(null);
+      setInviteError(null);
+      setState({ kind: 'loading' });
+    } catch (error) {
+      setPickerError(loadErrorMessage(error));
+    } finally {
+      setPickerCreating(false);
+    }
   };
 
   const handleSignOut = (): void => {
@@ -287,7 +344,66 @@ function HomeScreen() {
         memberCount={data.members.length}
         inviteBusy={inviteBusy}
         onInvite={myStatus === 'active' ? () => void handleCreateInvite(data.ledger.id) : undefined}
+        onSwitchLedger={() => setShowPicker((value) => !value)}
       />
+
+      {showPicker ? (
+        <View style={styles.pickerCard}>
+          <Text style={styles.heading}>Your ledgers</Text>
+          {data.ledgers.map((summary) => {
+            const isCurrent = summary.id === data.ledger.id;
+            return (
+              <Pressable
+                key={summary.id}
+                accessibilityRole="radio"
+                accessibilityLabel={summary.name}
+                accessibilityState={{ selected: isCurrent, checked: isCurrent }}
+                onPress={() => handleSwitchLedger(summary.id)}
+                style={({ pressed }) => [styles.ledgerRow, pressed && styles.pressed]}
+              >
+                <View style={styles.ledgerRowText}>
+                  <Text style={styles.cardText}>{summary.name}</Text>
+                  <Text style={styles.mutedText}>
+                    {summary.memberCount} members
+                    {summary.status === 'former' ? ' · Former member' : ''}
+                  </Text>
+                </View>
+                {isCurrent ? <Text style={styles.currentText}>Current</Text> : null}
+              </Pressable>
+            );
+          })}
+          <Text style={styles.fieldLabel}>New ledger</Text>
+          <TextInput
+            accessibilityLabel="New ledger name"
+            editable={!pickerCreating}
+            onChangeText={setPickerName}
+            placeholder="Weekend flat"
+            placeholderTextColor={colors.inkMuted}
+            style={styles.input}
+            value={pickerName}
+          />
+          {pickerError ? (
+            <Text accessibilityRole="alert" style={styles.errorText}>
+              {pickerError}
+            </Text>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Create and switch to new ledger"
+            disabled={pickerCreating}
+            onPress={() => void handleCreateInPicker()}
+            style={({ pressed }) => [
+              styles.primaryButton,
+              pressed && styles.pressed,
+              pickerCreating && styles.busyButton,
+            ]}
+          >
+            <Text style={styles.primaryButtonText}>
+              {pickerCreating ? 'Creating…' : 'Create and switch'}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       {inviteError ? (
         <Text accessibilityRole="alert" style={styles.errorText}>
@@ -418,12 +534,14 @@ function HeaderRow({
   onSignOut,
   onInvite,
   inviteBusy = false,
+  onSwitchLedger,
 }: {
   ledgerName: string;
   memberCount: number | null;
   onSignOut: () => void;
   onInvite?: () => void;
   inviteBusy?: boolean;
+  onSwitchLedger?: () => void;
 }) {
   return (
     <View style={styles.headerRow}>
@@ -453,6 +571,17 @@ function HeaderRow({
             style={[styles.signOutButton, inviteBusy && styles.busyButton]}
           >
             <Text style={styles.signOutText}>{inviteBusy ? 'Creating link…' : 'Invite'}</Text>
+          </Pressable>
+        ) : null}
+        {onSwitchLedger ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Switch ledger"
+            hitSlop={8}
+            onPress={onSwitchLedger}
+            style={styles.signOutButton}
+          >
+            <Text style={styles.signOutText}>Switch</Text>
           </Pressable>
         ) : null}
       </View>
@@ -501,6 +630,33 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: 44,
     paddingHorizontal: spacing.sm,
+  },
+  pickerCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.card,
+    gap: spacing.sm,
+    padding: spacing.md,
+  },
+  ledgerRow: {
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    borderColor: colors.border,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.md,
+    justifyContent: 'space-between',
+    minHeight: 48,
+    padding: spacing.md,
+  },
+  ledgerRowText: {
+    flexShrink: 1,
+    gap: spacing.xs,
+  },
+  currentText: {
+    color: colors.accent,
+    fontSize: fontSize.body,
+    fontWeight: '700',
   },
   inviteCard: {
     backgroundColor: colors.card,
