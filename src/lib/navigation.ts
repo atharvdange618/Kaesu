@@ -1,4 +1,4 @@
-import type { useRouter, Href } from 'expo-router';
+import type { useRouter } from 'expo-router';
 
 type AppRouter = ReturnType<typeof useRouter>;
 
@@ -10,5 +10,5 @@ type AppRouter = ReturnType<typeof useRouter>;
  */
 export function goHome(router: AppRouter): void {
   router.dismissAll();
-  router.navigate('/(tabs)' as Href);
+  router.navigate('/(tabs)');
 }
