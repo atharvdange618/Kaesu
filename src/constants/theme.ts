@@ -14,6 +14,7 @@ export const colors = {
   inkMuted: '#21301CB3',
   owedToYou: '#3F6128',
   youOwe: '#B34A36',
+  danger: '#B3261E',
   border: '#5B7F4333',
   avatarOtherBg: '#FBEED3',
   avatarOtherInk: '#8A6414',
