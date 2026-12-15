@@ -85,6 +85,19 @@ export interface Expense {
   happenedOn: string;
 }
 
+export interface Settlement {
+  id: string;
+  ledgerId: string;
+  fromUserId: string;
+  toUserId: string;
+  fromUserName: string;
+  toUserName: string;
+  amountPaise: number;
+  paidOn: string;
+  note: string;
+  utr: string | null;
+}
+
 export interface CreatedInvite {
   id: string;
   code: string;
@@ -142,6 +155,7 @@ export interface KaesuApi {
   acceptInvite(code: string): Promise<JoinedLedger>;
   createExpense(ledgerId: string, input: CreateExpenseInput): Promise<{ id: string }>;
   createSettlement(ledgerId: string, input: CreateSettlementInput): Promise<{ id: string }>;
+  getSettlements(ledgerId: string): Promise<Settlement[]>;
 }
 
 function parseSyncedUser(record: Record<string, unknown>, status: number): SyncedUser {
@@ -510,6 +524,23 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
       });
       const record = body as Record<string, unknown>;
       return { id: stringField(record, 'id', 201) };
+    },
+
+    async getSettlements(ledgerId: string): Promise<Settlement[]> {
+      const body = await request(`/ledgers/${encodeURIComponent(ledgerId)}/settlements`);
+      const record = body as Record<string, unknown>;
+      return recordsOf(arrayField(record, 'settlements', 200), 200).map((settlement) => ({
+        id: stringField(settlement, 'id', 200),
+        ledgerId: stringField(settlement, 'ledgerId', 200),
+        fromUserId: stringField(settlement, 'fromUserId', 200),
+        toUserId: stringField(settlement, 'toUserId', 200),
+        fromUserName: stringField(settlement, 'fromUserName', 200),
+        toUserName: stringField(settlement, 'toUserName', 200),
+        amountPaise: numberField(settlement, 'amountPaise', 200),
+        paidOn: stringField(settlement, 'paidOn', 200),
+        note: stringField(settlement, 'note', 200),
+        utr: nullableStringField(settlement, 'utr', 200),
+      }));
     },
 
     async getExpenses(ledgerId: string): Promise<Expense[]> {

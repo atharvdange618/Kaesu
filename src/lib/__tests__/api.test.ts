@@ -403,6 +403,47 @@ describe('api client', () => {
     });
   });
 
+  it('parses settlements with payer and payee names', async () => {
+    const { client, calls } = makeClient(() =>
+      Promise.resolve(
+        jsonResponse(200, {
+          settlements: [
+            {
+              id: 's1',
+              ledgerId: 'l1',
+              fromUserId: 'u2',
+              toUserId: 'u1',
+              fromUserName: 'Meera',
+              toUserName: 'Atharv',
+              amountPaise: 200000,
+              paidOn: '2026-12-06',
+              note: 'part rent',
+              utr: 'UTR123456',
+            },
+          ],
+        }),
+      ),
+    );
+
+    const settlements = await client.getSettlements('l1');
+
+    expect(settlements).toEqual([
+      {
+        id: 's1',
+        ledgerId: 'l1',
+        fromUserId: 'u2',
+        toUserId: 'u1',
+        fromUserName: 'Meera',
+        toUserName: 'Atharv',
+        amountPaise: 200000,
+        paidOn: '2026-12-06',
+        note: 'part rent',
+        utr: 'UTR123456',
+      },
+    ]);
+    expect(calls[0]?.url).toBe('http://api.test/ledgers/l1/settlements');
+  });
+
   it('rejects a success reply with the wrong shape', async () => {
     const { client } = makeClient(() => Promise.resolve(jsonResponse(200, { ledgers: 'nope' })));
 
