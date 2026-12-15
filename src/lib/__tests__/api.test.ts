@@ -444,6 +444,150 @@ describe('api client', () => {
     expect(calls[0]?.url).toBe('http://api.test/ledgers/l1/settlements');
   });
 
+  it('puts an expense update with exact shares', async () => {
+    const { client, calls } = makeClient(() => Promise.resolve(jsonResponse(200, { id: 'e9' })));
+
+    const updated = await client.updateExpense('l1', 'e9', {
+      paidById: 'u1',
+      participants: [
+        { userId: 'u1', sharePaise: 2500 },
+        { userId: 'u2', sharePaise: 7500 },
+      ],
+      amountPaise: 10000,
+      category: 'groceries',
+      note: 'edited note',
+      happenedOn: '2026-12-10',
+    });
+
+    expect(updated).toEqual({ id: 'e9' });
+    expect(calls[0]?.url).toBe('http://api.test/ledgers/l1/expenses/e9');
+    expect(calls[0]?.init?.method).toBe('PUT');
+    const rawBody: unknown = calls[0]?.init?.body;
+    if (typeof rawBody !== 'string') {
+      throw new Error('expected a JSON string body');
+    }
+    expect(JSON.parse(rawBody) as unknown).toEqual({
+      paidById: 'u1',
+      amountPaise: 10000,
+      category: 'groceries',
+      note: 'edited note',
+      happenedOn: '2026-12-10',
+      participants: [
+        { userId: 'u1', sharePaise: 2500 },
+        { userId: 'u2', sharePaise: 7500 },
+      ],
+    });
+  });
+
+  it('deletes an expense by id', async () => {
+    const { client, calls } = makeClient(() => Promise.resolve(jsonResponse(200, { id: 'e9' })));
+
+    const deleted = await client.deleteExpense('ledger 1', 'exp 9');
+
+    expect(deleted).toEqual({ id: 'e9' });
+    expect(calls[0]?.url).toBe('http://api.test/ledgers/ledger%201/expenses/exp%209');
+    expect(calls[0]?.init?.method).toBe('DELETE');
+  });
+
+  it('parses activity entries with snapshots and old-to-new changes', async () => {
+    const { client, calls } = makeClient(() =>
+      Promise.resolve(
+        jsonResponse(200, {
+          activity: [
+            {
+              id: 'a2',
+              ledgerId: 'l1',
+              actorId: 'u2',
+              actorName: 'Meera',
+              entityType: 'expense',
+              entityId: 'e9',
+              action: 'updated',
+              snapshot: {
+                id: 'e9',
+                ledgerId: 'l1',
+                paidById: 'u1',
+                paidByName: 'Atharv',
+                amountPaise: 10000,
+                category: 'groceries',
+                note: 'edited note',
+                happenedOn: '2026-12-10',
+                participants: [
+                  { userId: 'u1', sharePaise: 2500 },
+                  { userId: 'u2', sharePaise: 7500 },
+                ],
+              },
+              changes: {
+                amountPaise: { from: 100000, to: 10000 },
+                note: { from: 'edit me', to: 'edited note' },
+              },
+              createdAt: '2026-12-16T10:00:00.000Z',
+            },
+            {
+              id: 'a1',
+              ledgerId: 'l1',
+              actorId: 'u2',
+              actorName: 'Meera',
+              entityType: 'settlement',
+              entityId: 's1',
+              action: 'created',
+              snapshot: {
+                id: 's1',
+                ledgerId: 'l1',
+                fromUserId: 'u2',
+                toUserId: 'u1',
+                amountPaise: 30000,
+                paidOn: '2026-12-14',
+                note: 'settling groceries',
+                utr: null,
+              },
+              changes: null,
+              createdAt: '2026-12-14T10:00:00.000Z',
+            },
+          ],
+        }),
+      ),
+    );
+
+    const activity = await client.getActivity('l1');
+
+    expect(calls[0]?.url).toBe('http://api.test/ledgers/l1/activity');
+    expect(activity).toHaveLength(2);
+    expect(activity[0]?.action).toBe('updated');
+    expect(activity[0]?.changes?.amountPaise).toEqual({ from: 100000, to: 10000 });
+    const expenseSnapshot = activity[0]?.snapshot;
+    if (!expenseSnapshot || !('participants' in expenseSnapshot)) {
+      throw new Error('expected an expense snapshot');
+    }
+    expect(expenseSnapshot.paidByName).toBe('Atharv');
+    expect(activity[1]?.entityType).toBe('settlement');
+    expect(activity[1]?.changes).toBeNull();
+  });
+
+  it('rejects a malformed activity snapshot', async () => {
+    const { client } = makeClient(() =>
+      Promise.resolve(
+        jsonResponse(200, {
+          activity: [
+            {
+              id: 'a1',
+              ledgerId: 'l1',
+              actorId: 'u2',
+              actorName: 'Meera',
+              entityType: 'expense',
+              entityId: 'e9',
+              action: 'updated',
+              snapshot: { id: 'e9', amountPaise: 'lots' },
+              changes: null,
+              createdAt: '2026-12-16T10:00:00.000Z',
+            },
+          ],
+        }),
+      ),
+    );
+
+    await expect(client.getActivity('l1')).rejects.toBeInstanceOf(ApiClientError);
+  });
+
   it('rejects a success reply with the wrong shape', async () => {
     const { client } = makeClient(() => Promise.resolve(jsonResponse(200, { ledgers: 'nope' })));
 

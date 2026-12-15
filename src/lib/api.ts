@@ -98,6 +98,47 @@ export interface Settlement {
   utr: string | null;
 }
 
+export interface ExpenseSnapshot {
+  id: string;
+  ledgerId: string;
+  paidById: string;
+  paidByName: string;
+  amountPaise: number;
+  category: string;
+  note: string;
+  happenedOn: string;
+  participants: ExpenseParticipant[];
+}
+
+export interface SettlementSnapshot {
+  id: string;
+  ledgerId: string;
+  fromUserId: string;
+  toUserId: string;
+  amountPaise: number;
+  paidOn: string;
+  note: string;
+  utr: string | null;
+}
+
+export interface ActivityChange {
+  from: unknown;
+  to: unknown;
+}
+
+export interface ActivityEntry {
+  id: string;
+  ledgerId: string;
+  actorId: string;
+  actorName: string;
+  entityType: 'expense' | 'settlement';
+  entityId: string;
+  action: 'created' | 'updated' | 'deleted';
+  snapshot: ExpenseSnapshot | SettlementSnapshot | null;
+  changes: Record<string, ActivityChange> | null;
+  createdAt: string;
+}
+
 export interface CreatedInvite {
   id: string;
   code: string;
@@ -154,8 +195,15 @@ export interface KaesuApi {
   revokeInvite(ledgerId: string, inviteId: string): Promise<{ id: string }>;
   acceptInvite(code: string): Promise<JoinedLedger>;
   createExpense(ledgerId: string, input: CreateExpenseInput): Promise<{ id: string }>;
+  updateExpense(
+    ledgerId: string,
+    expenseId: string,
+    input: CreateExpenseInput,
+  ): Promise<{ id: string }>;
+  deleteExpense(ledgerId: string, expenseId: string): Promise<{ id: string }>;
   createSettlement(ledgerId: string, input: CreateSettlementInput): Promise<{ id: string }>;
   getSettlements(ledgerId: string): Promise<Settlement[]>;
+  getActivity(ledgerId: string): Promise<ActivityEntry[]>;
 }
 
 function parseSyncedUser(record: Record<string, unknown>, status: number): SyncedUser {
@@ -279,6 +327,21 @@ function stringArrayField(record: Record<string, unknown>, key: string, status: 
   });
 }
 
+function nullableRecordField(
+  record: Record<string, unknown>,
+  key: string,
+  status: number,
+): Record<string, unknown> | null {
+  const value = record[key];
+  if (value === null) {
+    return null;
+  }
+  if (!isRecord(value)) {
+    throw malformed(status);
+  }
+  return value;
+}
+
 function recordsOf(value: unknown, status: number): Record<string, unknown>[] {
   if (!Array.isArray(value)) {
     throw malformed(status);
@@ -315,6 +378,103 @@ function fallbackMessage(status: number): string {
     return 'The server ran into a problem. Try again in a moment.';
   }
   return `The request failed (${status}). Try again.`;
+}
+
+function parseExpenseSnapshot(record: Record<string, unknown>, status: number): ExpenseSnapshot {
+  return {
+    id: stringField(record, 'id', status),
+    ledgerId: stringField(record, 'ledgerId', status),
+    paidById: stringField(record, 'paidById', status),
+    paidByName: stringField(record, 'paidByName', status),
+    amountPaise: numberField(record, 'amountPaise', status),
+    category: stringField(record, 'category', status),
+    note: stringField(record, 'note', status),
+    happenedOn: stringField(record, 'happenedOn', status),
+    participants: recordsOf(arrayField(record, 'participants', status), status).map(
+      (participant) => ({
+        userId: stringField(participant, 'userId', status),
+        sharePaise: numberField(participant, 'sharePaise', status),
+      }),
+    ),
+  };
+}
+
+function parseSettlementSnapshot(
+  record: Record<string, unknown>,
+  status: number,
+): SettlementSnapshot {
+  return {
+    id: stringField(record, 'id', status),
+    ledgerId: stringField(record, 'ledgerId', status),
+    fromUserId: stringField(record, 'fromUserId', status),
+    toUserId: stringField(record, 'toUserId', status),
+    amountPaise: numberField(record, 'amountPaise', status),
+    paidOn: stringField(record, 'paidOn', status),
+    note: stringField(record, 'note', status),
+    utr: nullableStringField(record, 'utr', status),
+  };
+}
+
+function parseActivityChanges(
+  record: Record<string, unknown> | null,
+  status: number,
+): Record<string, ActivityChange> | null {
+  if (record === null) {
+    return null;
+  }
+  const changes: Record<string, ActivityChange> = {};
+  for (const [field, value] of Object.entries(record)) {
+    if (!isRecord(value) || !('from' in value) || !('to' in value)) {
+      throw malformed(status);
+    }
+    changes[field] = { from: value.from, to: value.to };
+  }
+  return changes;
+}
+
+function parseActivityEntry(record: Record<string, unknown>, status: number): ActivityEntry {
+  const entityType = stringField(record, 'entityType', status);
+  if (entityType !== 'expense' && entityType !== 'settlement') {
+    throw malformed(status);
+  }
+  const action = stringField(record, 'action', status);
+  if (action !== 'created' && action !== 'updated' && action !== 'deleted') {
+    throw malformed(status);
+  }
+  const snapshotRecord = nullableRecordField(record, 'snapshot', status);
+  return {
+    id: stringField(record, 'id', status),
+    ledgerId: stringField(record, 'ledgerId', status),
+    actorId: stringField(record, 'actorId', status),
+    actorName: stringField(record, 'actorName', status),
+    entityType,
+    entityId: stringField(record, 'entityId', status),
+    action,
+    snapshot:
+      snapshotRecord === null
+        ? null
+        : entityType === 'expense'
+          ? parseExpenseSnapshot(snapshotRecord, status)
+          : parseSettlementSnapshot(snapshotRecord, status),
+    changes: parseActivityChanges(nullableRecordField(record, 'changes', status), status),
+    createdAt: stringField(record, 'createdAt', status),
+  };
+}
+
+function expensePayload(input: CreateExpenseInput): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    paidById: input.paidById,
+    amountPaise: input.amountPaise,
+    category: input.category,
+    note: input.note,
+    happenedOn: input.happenedOn,
+  };
+  if (input.participants) {
+    payload.participants = input.participants;
+  } else {
+    payload.participantIds = input.participantIds ?? [];
+  }
+  return payload;
 }
 
 export function createApiClient(deps: ApiClientDeps): KaesuApi {
@@ -494,24 +654,33 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
     },
 
     async createExpense(ledgerId: string, input: CreateExpenseInput): Promise<{ id: string }> {
-      const payload: Record<string, unknown> = {
-        paidById: input.paidById,
-        amountPaise: input.amountPaise,
-        category: input.category,
-        note: input.note,
-        happenedOn: input.happenedOn,
-      };
-      if (input.participants) {
-        payload.participants = input.participants;
-      } else {
-        payload.participantIds = input.participantIds ?? [];
-      }
       const body = await request(`/ledgers/${encodeURIComponent(ledgerId)}/expenses`, {
         method: 'POST',
-        body: JSON.stringify(payload),
+        body: JSON.stringify(expensePayload(input)),
       });
       const record = body as Record<string, unknown>;
       return { id: stringField(record, 'id', 201) };
+    },
+
+    async updateExpense(
+      ledgerId: string,
+      expenseId: string,
+      input: CreateExpenseInput,
+    ): Promise<{ id: string }> {
+      const path = `/ledgers/${encodeURIComponent(ledgerId)}/expenses/${encodeURIComponent(expenseId)}`;
+      const body = await request(path, {
+        method: 'PUT',
+        body: JSON.stringify(expensePayload(input)),
+      });
+      const record = body as Record<string, unknown>;
+      return { id: stringField(record, 'id', 200) };
+    },
+
+    async deleteExpense(ledgerId: string, expenseId: string): Promise<{ id: string }> {
+      const path = `/ledgers/${encodeURIComponent(ledgerId)}/expenses/${encodeURIComponent(expenseId)}`;
+      const body = await request(path, { method: 'DELETE' });
+      const record = body as Record<string, unknown>;
+      return { id: stringField(record, 'id', 200) };
     },
 
     async createSettlement(
@@ -541,6 +710,14 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
         note: stringField(settlement, 'note', 200),
         utr: nullableStringField(settlement, 'utr', 200),
       }));
+    },
+
+    async getActivity(ledgerId: string): Promise<ActivityEntry[]> {
+      const body = await request(`/ledgers/${encodeURIComponent(ledgerId)}/activity`);
+      const record = body as Record<string, unknown>;
+      return recordsOf(arrayField(record, 'activity', 200), 200).map((entry) =>
+        parseActivityEntry(entry, 200),
+      );
     },
 
     async getExpenses(ledgerId: string): Promise<Expense[]> {
