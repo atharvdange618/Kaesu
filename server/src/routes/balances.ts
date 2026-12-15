@@ -41,6 +41,7 @@ export function createBalanceRouter(db: Db): Router {
           expenseId: expenseParticipants.expenseId,
           userId: expenseParticipants.userId,
           position: expenseParticipants.position,
+          sharePaise: expenseParticipants.sharePaise,
         })
         .from(expenseParticipants)
         .innerJoin(expenses, eq(expenseParticipants.expenseId, expenses.id))
@@ -48,18 +49,27 @@ export function createBalanceRouter(db: Db): Router {
         .orderBy(expenseParticipants.position)
         .all();
 
-      const participantIdsByExpense = new Map<string, string[]>();
+      const participantsByExpense = new Map<
+        string,
+        Array<{ userId: string; sharePaise: number }>
+      >();
       for (const participant of participantRows) {
-        const list = participantIdsByExpense.get(participant.expenseId) ?? [];
-        list.push(participant.userId);
-        participantIdsByExpense.set(participant.expenseId, list);
+        const list = participantsByExpense.get(participant.expenseId) ?? [];
+        list.push({ userId: participant.userId, sharePaise: participant.sharePaise });
+        participantsByExpense.set(participant.expenseId, list);
       }
 
-      const ledgerExpenses: LedgerExpense[] = expenseRows.map((expense) => ({
-        paidById: expense.paidById,
-        participantIds: participantIdsByExpense.get(expense.id) ?? [],
-        amountPaise: expense.amountPaise,
-      }));
+      const ledgerExpenses: LedgerExpense[] = expenseRows.map((expense) => {
+        const participantList = participantsByExpense.get(expense.id) ?? [];
+        return {
+          paidById: expense.paidById,
+          participantIds: participantList.map((participant) => participant.userId),
+          amountPaise: expense.amountPaise,
+          shares: new Map(
+            participantList.map((participant) => [participant.userId, participant.sharePaise]),
+          ),
+        };
+      });
 
       const settlementRows = db
         .select()

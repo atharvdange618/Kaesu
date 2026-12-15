@@ -228,4 +228,145 @@ describe('kaesu server api', () => {
     expect(list).toHaveLength(1);
     expect(list[0]?.participantIds).toEqual(['user1', 'user2']);
   });
+
+  it('records exact shares and moves balances by those shares', async () => {
+    const readNet = async (userId: string): Promise<number> => {
+      const balances = await request('GET', `/ledgers/${ledgerId}/balances`, 'tok-user1');
+      const positions = (
+        balances.json as { positions: Array<{ userId: string; netPaise: number }> }
+      ).positions;
+      return positions.find((position) => position.userId === userId)?.netPaise ?? 0;
+    };
+    const beforeUser1 = await readNet('user1');
+    const beforeUser2 = await readNet('user2');
+
+    const created = await request('POST', `/ledgers/${ledgerId}/expenses`, 'tok-user1', {
+      paidById: 'user1',
+      participants: [
+        { userId: 'user1', sharePaise: 2500 },
+        { userId: 'user2', sharePaise: 7500 },
+      ],
+      amountPaise: 10000,
+      category: 'other',
+      note: 'exact shares check',
+      happenedOn: '2026-12-07',
+    });
+    expect(created.status).toBe(201);
+
+    expect((await readNet('user1')) - beforeUser1).toBe(7500);
+    expect((await readNet('user2')) - beforeUser2).toBe(-7500);
+
+    const res = await request('GET', `/ledgers/${ledgerId}/expenses`, 'tok-user1');
+    const expenses = (
+      res.json as {
+        expenses: Array<{
+          note: string;
+          participants: Array<{ userId: string; sharePaise: number }>;
+        }>;
+      }
+    ).expenses;
+    expect(expenses.find((expense) => expense.note === 'exact shares check')?.participants).toEqual(
+      [
+        { userId: 'user1', sharePaise: 2500 },
+        { userId: 'user2', sharePaise: 7500 },
+      ],
+    );
+  });
+
+  it('stores computed equal shares when participantIds are sent', async () => {
+    const created = await request('POST', `/ledgers/${ledgerId}/expenses`, 'tok-user1', {
+      paidById: 'user1',
+      participantIds: ['user1', 'user2'],
+      amountPaise: 10001,
+      category: 'other',
+      note: 'equal shares check',
+      happenedOn: '2026-12-08',
+    });
+    expect(created.status).toBe(201);
+
+    const res = await request('GET', `/ledgers/${ledgerId}/expenses`, 'tok-user1');
+    const expenses = (
+      res.json as {
+        expenses: Array<{
+          note: string;
+          participants: Array<{ userId: string; sharePaise: number }>;
+        }>;
+      }
+    ).expenses;
+    expect(expenses.find((expense) => expense.note === 'equal shares check')?.participants).toEqual(
+      [
+        { userId: 'user1', sharePaise: 5001 },
+        { userId: 'user2', sharePaise: 5000 },
+      ],
+    );
+  });
+
+  it('rejects exact shares that do not add up, duplicate, or include zero', async () => {
+    const base = {
+      paidById: 'user1',
+      amountPaise: 10000,
+      category: 'other',
+      note: 'bad exact shares',
+      happenedOn: '2026-12-09',
+    };
+    const sumMismatch = await request('POST', `/ledgers/${ledgerId}/expenses`, 'tok-user1', {
+      ...base,
+      participants: [
+        { userId: 'user1', sharePaise: 6000 },
+        { userId: 'user2', sharePaise: 3000 },
+      ],
+    });
+    expect(sumMismatch.status).toBe(400);
+
+    const duplicate = await request('POST', `/ledgers/${ledgerId}/expenses`, 'tok-user1', {
+      ...base,
+      participants: [
+        { userId: 'user1', sharePaise: 5000 },
+        { userId: 'user1', sharePaise: 5000 },
+      ],
+    });
+    expect(duplicate.status).toBe(400);
+
+    const zeroShare = await request('POST', `/ledgers/${ledgerId}/expenses`, 'tok-user1', {
+      ...base,
+      participants: [
+        { userId: 'user1', sharePaise: 0 },
+        { userId: 'user2', sharePaise: 10000 },
+      ],
+    });
+    expect(zeroShare.status).toBe(400);
+  });
+
+  it('rejects sending both split modes, neither mode, or a non-member exact participant', async () => {
+    const base = {
+      paidById: 'user1',
+      amountPaise: 10000,
+      category: 'other',
+      note: 'bad split payload',
+      happenedOn: '2026-12-09',
+    };
+    const both = await request('POST', `/ledgers/${ledgerId}/expenses`, 'tok-user1', {
+      ...base,
+      participantIds: ['user1', 'user2'],
+      participants: [
+        { userId: 'user1', sharePaise: 5000 },
+        { userId: 'user2', sharePaise: 5000 },
+      ],
+    });
+    expect(both.status).toBe(400);
+
+    const neither = await request('POST', `/ledgers/${ledgerId}/expenses`, 'tok-user1', {
+      ...base,
+    });
+    expect(neither.status).toBe(400);
+
+    const outsider = await request('POST', `/ledgers/${ledgerId}/expenses`, 'tok-user1', {
+      ...base,
+      participants: [
+        { userId: 'user1', sharePaise: 5000 },
+        { userId: 'user3', sharePaise: 5000 },
+      ],
+    });
+    expect(outsider.status).toBe(400);
+  });
 });

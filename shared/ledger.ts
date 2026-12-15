@@ -11,6 +11,12 @@ export interface LedgerExpense {
   /** Snapshot of who shares the cost, in entry order. The payer may or may not be included. */
   participantIds: readonly string[];
   amountPaise: number;
+  /**
+   * Stored per-person shares in paise, keyed by participant. They must cover
+   * exactly the participants and add up to amountPaise. Equal expenses store
+   * the shares `splitExpenseShares` computed at creation time.
+   */
+  shares: ReadonlyMap<string, number>;
 }
 
 export interface LedgerSettlement {
@@ -70,6 +76,48 @@ export function splitExpenseShares(
 }
 
 /**
+ * Validate stored exact shares for one expense. Every share must be a safe
+ * positive integer, the keys must be exactly the participants, and the shares
+ * must add up to the expense total. The running total is checked against the
+ * amount at each step so a huge member count cannot overflow past it.
+ */
+export function validateExpenseShares(
+  amountPaise: number,
+  participantIds: readonly string[],
+  shares: ReadonlyMap<string, number>,
+): ReadonlyMap<string, number> {
+  assertAmountPaise(amountPaise, 'amountPaise');
+  const participants = uniqueInOrder(participantIds);
+  if (participants.length === 0) {
+    throw new RangeError('participantIds must contain at least one person');
+  }
+  for (const participantId of participants) {
+    assertUserId(participantId, 'participantId');
+  }
+  if (shares.size !== participants.length) {
+    throw new RangeError('shares must cover exactly the participants');
+  }
+  let totalPaise = 0;
+  for (const participantId of participants) {
+    const sharePaise = shares.get(participantId);
+    if (sharePaise === undefined) {
+      throw new RangeError('shares must cover exactly the participants');
+    }
+    if (!Number.isSafeInteger(sharePaise) || sharePaise <= 0) {
+      throw new RangeError(`share for ${participantId} must be a positive integer count of paise`);
+    }
+    totalPaise += sharePaise;
+    if (totalPaise > amountPaise) {
+      throw new RangeError('shares must add up to the expense total');
+    }
+  }
+  if (totalPaise !== amountPaise) {
+    throw new RangeError('shares must add up to the expense total');
+  }
+  return shares;
+}
+
+/**
  * Net position per person in paise, after every expense and settlement.
  * Settlements fold in here, so an overpayment flips the direction of a
  * transfer with no separate subtraction pass.
@@ -85,7 +133,11 @@ export function computeNetPositions(
 
   for (const expense of expenses) {
     assertUserId(expense.paidById, 'paidById');
-    const shares = splitExpenseShares(expense.amountPaise, expense.participantIds);
+    const shares = validateExpenseShares(
+      expense.amountPaise,
+      expense.participantIds,
+      expense.shares,
+    );
     for (const [participantId, share] of shares) {
       if (participantId === expense.paidById) {
         continue; // the payer's own share is not a debt

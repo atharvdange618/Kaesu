@@ -114,10 +114,12 @@ export const expenseParticipants = sqliteTable(
       .notNull()
       .references(() => users.id),
     position: integer('position').notNull(),
+    sharePaise: integer('share_paise').notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.expenseId, table.userId] }),
     index('expense_participants_user_idx').on(table.userId),
+    check('expense_participants_share_check', sql`${table.sharePaise} > 0`),
   ],
 );
 
