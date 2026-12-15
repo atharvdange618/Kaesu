@@ -928,15 +928,14 @@ const styles = StyleSheet.create({
   },
   deleteButton: {
     alignItems: 'center',
-    borderColor: colors.danger,
+    backgroundColor: colors.danger,
     borderRadius: radius.card,
-    borderWidth: 1,
     justifyContent: 'center',
     minHeight: 48,
     paddingHorizontal: spacing.md,
   },
   deleteButtonText: {
-    color: colors.danger,
+    color: colors.card,
     fontSize: fontSize.body,
     fontWeight: '700',
   },

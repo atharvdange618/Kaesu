@@ -312,7 +312,7 @@ function InvitesScreen({
                         accessibilityLabel="Revoke invite"
                         hitSlop={4}
                         onPress={() => setRevokeTarget(invite)}
-                        style={styles.revokeButton}
+                        style={({ pressed }) => [styles.revokeButton, pressed && styles.pressed]}
                       >
                         <Text style={styles.revokeText}>Revoke</Text>
                       </Pressable>
@@ -505,12 +505,14 @@ const styles = StyleSheet.create({
   },
   revokeButton: {
     alignItems: 'center',
+    backgroundColor: colors.danger,
+    borderRadius: radius.pill,
     justifyContent: 'center',
     minHeight: 44,
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: spacing.md,
   },
   revokeText: {
-    color: colors.danger,
+    color: colors.card,
     fontSize: 13,
     fontWeight: '700',
   },
