@@ -1,5 +1,5 @@
 import { useAuth, useUser } from '@clerk/expo';
-import { Redirect } from 'expo-router';
+import { Redirect, useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -11,17 +11,24 @@ import {
   View,
 } from 'react-native';
 
+import { ActivityRow } from '@/components/ActivityRow';
 import { Avatar } from '@/components/Avatar';
 import { ExpenseRow } from '@/components/ExpenseRow';
 import { SettlementRow } from '@/components/SettlementRow';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import type { Expense, Settlement } from '@/lib/api';
 import { formatDayMonth, formatMonthName, formatPaise, toDateString } from '@/lib/format';
-import { useLedgerData, type TaggedExpense, type TaggedSettlement } from '@/lib/ledger-data';
+import {
+  useLedgerData,
+  type TaggedActivity,
+  type TaggedExpense,
+  type TaggedSettlement,
+} from '@/lib/ledger-data';
 
 type TimelineItem =
   | { kind: 'expense'; date: string; expense: TaggedExpense }
-  | { kind: 'settlement'; date: string; settlement: TaggedSettlement };
+  | { kind: 'settlement'; date: string; settlement: TaggedSettlement }
+  | { kind: 'activity'; date: string; entry: TaggedActivity };
 
 interface DayGroup {
   key: string;
@@ -39,6 +46,7 @@ function joinNames(names: string[]): string {
 export default function ActivityScreen() {
   const { isLoaded, isSignedIn } = useAuth();
   const { user } = useUser();
+  const router = useRouter();
   const data = useLedgerData();
 
   const [today] = useState(() => toDateString(new Date()));
@@ -112,10 +120,11 @@ export default function ActivityScreen() {
     );
   }
 
-  const { ledgers, allExpenses, allSettlements } = data.state.data;
+  const { ledgers, allExpenses, allSettlements, allActivity } = data.state.data;
   const currentUserId = user?.id ?? '';
   const ledgerIndexById = new Map(ledgers.map((ledger, index) => [ledger.id, index]));
   const memberCountById = new Map(ledgers.map((ledger) => [ledger.id, ledger.memberCount]));
+  const statusByLedgerId = new Map(ledgers.map((ledger) => [ledger.id, ledger.status]));
 
   const monthPrefix = today.slice(0, 7);
   const monthTotalPaise = allExpenses
@@ -133,11 +142,20 @@ export default function ActivityScreen() {
       date: settlement.paidOn,
       settlement,
     })),
+    ...allActivity
+      .filter((entry) => entry.entityType === 'expense' && entry.action !== 'created')
+      .map((entry): TimelineItem => ({
+        kind: 'activity',
+        date: toDateString(new Date(entry.createdAt)),
+        entry,
+      })),
   ].sort((a, b) => {
     if (a.date !== b.date) {
       return a.date < b.date ? 1 : -1;
     }
-    return a.kind === b.kind ? 0 : a.kind === 'expense' ? -1 : 1;
+    const order = (kind: TimelineItem['kind']): number =>
+      kind === 'expense' ? 0 : kind === 'settlement' ? 1 : 2;
+    return order(a.kind) - order(b.kind);
   });
 
   const groups: DayGroup[] = [];
@@ -250,8 +268,16 @@ export default function ActivityScreen() {
                     name: item.expense.ledgerName,
                     accent: (ledgerIndexById.get(item.expense.ledgerId) ?? 0) % 2 === 0,
                   }}
+                  onPress={
+                    statusByLedgerId.get(item.expense.ledgerId) === 'active'
+                      ? () =>
+                          router.push(
+                            `/expenses/new?ledgerId=${encodeURIComponent(item.expense.ledgerId)}&expenseId=${encodeURIComponent(item.expense.id)}` as Href,
+                          )
+                      : undefined
+                  }
                 />
-              ) : (
+              ) : item.kind === 'settlement' ? (
                 <SettlementRow
                   key={item.settlement.id}
                   settlement={item.settlement}
@@ -260,6 +286,16 @@ export default function ActivityScreen() {
                   ledgerTag={{
                     name: item.settlement.ledgerName,
                     accent: (ledgerIndexById.get(item.settlement.ledgerId) ?? 0) % 2 === 0,
+                  }}
+                />
+              ) : (
+                <ActivityRow
+                  key={item.entry.id}
+                  entry={item.entry}
+                  actorLabel={item.entry.actorId === currentUserId ? 'You' : item.entry.actorName}
+                  ledgerTag={{
+                    name: item.entry.ledgerName,
+                    accent: (ledgerIndexById.get(item.entry.ledgerId) ?? 0) % 2 === 0,
                   }}
                 />
               ),
