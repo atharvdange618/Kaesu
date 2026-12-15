@@ -1,7 +1,15 @@
 import { useAuth } from '@clerk/expo';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { ApiClientError, createApiClient, resolveApiBaseUrl } from '@/lib/api';
@@ -21,6 +29,7 @@ export default function JoinLedger() {
   if (!isLoaded) {
     return (
       <View style={[styles.screen, styles.centered]}>
+        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
         <Text style={styles.mutedText}>Loading Kaesu…</Text>
       </View>
     );
@@ -28,6 +37,31 @@ export default function JoinLedger() {
 
   if (!isSignedIn) {
     return <Redirect href={{ pathname: '/sign-in', params: { redirect: `/join/${code}` } }} />;
+  }
+
+  if (!code.trim()) {
+    return (
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Kaesu</Text>
+          <Text style={styles.subtitle}>You were invited to a ledger.</Text>
+        </View>
+        <View style={styles.form}>
+          <Text style={styles.bodyText}>
+            This invite link is missing its code. Ask the person who invited you to send the link
+            again.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back to your ledger"
+            onPress={() => router.replace('/')}
+            style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+          >
+            <Text style={styles.primaryButtonText}>Back to your ledger</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+    );
   }
 
   const handleJoin = async (): Promise<void> => {
@@ -123,6 +157,7 @@ const styles = StyleSheet.create({
   },
   centered: {
     alignItems: 'center',
+    gap: spacing.md,
     justifyContent: 'center',
     padding: spacing.md,
   },

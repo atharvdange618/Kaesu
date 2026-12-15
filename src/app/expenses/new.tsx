@@ -2,7 +2,16 @@ import { useAuth, useUser } from '@clerk/expo';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { ApiClientError, createApiClient, resolveApiBaseUrl, type LedgerMember } from '@/lib/api';
@@ -26,6 +35,7 @@ export default function NewExpense() {
   if (!isLoaded) {
     return (
       <View style={[styles.screen, styles.centered]}>
+        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
         <Text style={styles.mutedText}>Loading Kaesu…</Text>
       </View>
     );
@@ -234,6 +244,7 @@ function ExpenseForm({
   if (loadState === 'loading') {
     return (
       <View style={[styles.screen, styles.centered]}>
+        <ActivityIndicator accessibilityLabel="Loading the ledger" color={colors.accent} />
         <Text style={styles.mutedText}>Loading the ledger…</Text>
       </View>
     );
@@ -256,6 +267,28 @@ function ExpenseForm({
           style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
         >
           <Text style={styles.primaryButtonText}>Try again</Text>
+        </Pressable>
+      </ScrollView>
+    );
+  }
+
+  if (members.length === 0) {
+    return (
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <Text style={styles.title}>Kaesu</Text>
+        <View style={styles.card}>
+          <Text style={styles.bodyText}>
+            No active members can share expenses in this ledger yet. Open the ledger from home to
+            see its balances.
+          </Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back to your ledger"
+          onPress={() => router.replace('/')}
+          style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.primaryButtonText}>Back to your ledger</Text>
         </Pressable>
       </ScrollView>
     );
@@ -307,6 +340,7 @@ function ExpenseForm({
             label={`${member.name}${nameSuffix(member)}`}
             selected={paidById === member.userId}
             selectionKind="radio"
+            disabled={submitting}
             onPress={() => setPaidById(member.userId)}
           />
         ))}
@@ -319,6 +353,7 @@ function ExpenseForm({
             accessibilityRole="radio"
             accessibilityLabel="Split equally"
             accessibilityState={{ selected: splitMode === 'equal' }}
+            disabled={submitting}
             onPress={() => setSplitMode('equal')}
             style={[styles.categoryChip, splitMode === 'equal' && styles.categoryChipSelected]}
           >
@@ -335,6 +370,7 @@ function ExpenseForm({
             accessibilityRole="radio"
             accessibilityLabel="Exact amounts per person"
             accessibilityState={{ selected: splitMode === 'exact' }}
+            disabled={submitting}
             onPress={() => setSplitMode('exact')}
             style={[styles.categoryChip, splitMode === 'exact' && styles.categoryChipSelected]}
           >
@@ -357,6 +393,7 @@ function ExpenseForm({
                   accessibilityRole="checkbox"
                   accessibilityLabel={`${member.name}${nameSuffix(member)}, remove from expense`}
                   accessibilityState={{ checked: isSelected, selected: isSelected }}
+                  disabled={submitting}
                   onPress={() => toggleParticipant(member.userId)}
                   style={({ pressed }) => [styles.shareToggle, pressed && styles.pressed]}
                 >
@@ -386,6 +423,7 @@ function ExpenseForm({
               label={`${member.name}${nameSuffix(member)}`}
               selected={isSelected}
               selectionKind="checkbox"
+              disabled={submitting}
               onPress={() => toggleParticipant(member.userId)}
             />
           );
@@ -400,6 +438,7 @@ function ExpenseForm({
               accessibilityRole="button"
               accessibilityLabel="Fill shares equally"
               hitSlop={8}
+              disabled={submitting}
               onPress={handleEqualizeShares}
               style={({ pressed }) => [styles.equalizeButton, pressed && styles.pressed]}
             >
@@ -435,6 +474,7 @@ function ExpenseForm({
                 accessibilityRole="radio"
                 accessibilityLabel={labelOfCategory(key)}
                 accessibilityState={{ selected: isSelected }}
+                disabled={submitting}
                 onPress={() => setCategory(key)}
                 style={[styles.categoryChip, isSelected && styles.categoryChipSelected]}
               >
@@ -454,6 +494,7 @@ function ExpenseForm({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Change the expense date"
+          disabled={submitting}
           onPress={() => setShowDatePicker(true)}
           style={({ pressed }) => [styles.dateButton, pressed && styles.pressed]}
         >
@@ -516,20 +557,27 @@ function MemberRow({
   label,
   selected,
   selectionKind,
+  disabled = false,
   onPress,
 }: {
   label: string;
   selected: boolean;
   selectionKind: 'radio' | 'checkbox';
+  disabled?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole={selectionKind === 'radio' ? 'radio' : 'checkbox'}
       accessibilityLabel={label}
-      accessibilityState={{ checked: selected, selected }}
+      accessibilityState={{ checked: selected, disabled, selected }}
+      disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.memberRow, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.memberRow,
+        pressed && styles.pressed,
+        disabled && styles.busyButton,
+      ]}
     >
       <View
         style={[
@@ -554,6 +602,7 @@ const styles = StyleSheet.create({
   },
   centered: {
     alignItems: 'center',
+    gap: spacing.md,
     justifyContent: 'center',
     padding: spacing.md,
   },

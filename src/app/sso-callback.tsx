@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { colors, fontSize, spacing } from '@/constants/theme';
 
@@ -12,6 +12,7 @@ import { colors, fontSize, spacing } from '@/constants/theme';
 export default function SSOCallback() {
   return (
     <View style={styles.screen}>
+      <ActivityIndicator accessibilityLabel="Signing you in" color={colors.accent} />
       <Text style={styles.text}>Signing you in…</Text>
     </View>
   );
@@ -22,6 +23,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.background,
     flex: 1,
+    gap: spacing.md,
     justifyContent: 'center',
     padding: spacing.md,
   },

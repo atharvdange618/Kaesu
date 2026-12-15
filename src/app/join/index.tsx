@@ -1,7 +1,15 @@
 import { useAuth } from '@clerk/expo';
 import { Redirect, useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 
@@ -15,6 +23,7 @@ export default function JoinWithCode() {
   if (!isLoaded) {
     return (
       <View style={[styles.screen, styles.centered]}>
+        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
         <Text style={styles.mutedText}>Loading Kaesu…</Text>
       </View>
     );
@@ -91,6 +100,7 @@ const styles = StyleSheet.create({
   },
   centered: {
     alignItems: 'center',
+    gap: spacing.md,
     justifyContent: 'center',
     padding: spacing.md,
   },

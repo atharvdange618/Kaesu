@@ -1,7 +1,15 @@
 import { isClerkAPIResponseError, useAuth, useSignIn, useSignUp, useSSO } from '@clerk/expo';
 import { Redirect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 
@@ -48,6 +56,7 @@ export default function SignIn() {
   if (!isLoaded) {
     return (
       <View style={[styles.screen, styles.centered]}>
+        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
         <Text style={styles.muted}>Loading Kaesu…</Text>
       </View>
     );
@@ -216,7 +225,9 @@ export default function SignIn() {
           busy && styles.buttonBusy,
         ]}
       >
-        <Text style={styles.googleButtonText}>Continue with Google</Text>
+        <Text style={styles.googleButtonText}>
+          {googleBusy ? 'Opening Google…' : 'Continue with Google'}
+        </Text>
       </Pressable>
 
       <Text style={styles.divider}>or use email code</Text>
@@ -323,6 +334,7 @@ const styles = StyleSheet.create({
   },
   centered: {
     alignItems: 'center',
+    gap: spacing.md,
     justifyContent: 'center',
   },
   content: {

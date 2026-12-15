@@ -3,6 +3,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Linking,
   Platform,
   Pressable,
@@ -55,6 +56,7 @@ export default function NewSettlement() {
   if (!isLoaded) {
     return (
       <View style={[styles.screen, styles.centered]}>
+        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
         <Text style={styles.mutedText}>Loading Kaesu…</Text>
       </View>
     );
@@ -273,6 +275,7 @@ function SettlementForm({
   if (loadState === 'loading') {
     return (
       <View style={[styles.screen, styles.centered]}>
+        <ActivityIndicator accessibilityLabel="Loading the ledger" color={colors.accent} />
         <Text style={styles.mutedText}>Loading the ledger…</Text>
       </View>
     );
@@ -295,6 +298,32 @@ function SettlementForm({
           style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
         >
           <Text style={styles.primaryButtonText}>Try again</Text>
+        </Pressable>
+      </ScrollView>
+    );
+  }
+
+  const peopleKnown =
+    members.some((member) => member.userId === fromId) &&
+    members.some((member) => member.userId === toId);
+
+  if (!peopleKnown) {
+    return (
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <Text style={styles.title}>Kaesu</Text>
+        <View style={styles.card}>
+          <Text style={styles.bodyText}>
+            This settle link does not match anyone in this ledger. Open the transfer from the home
+            screen and tap Settle again.
+          </Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back to your ledger"
+          onPress={() => router.replace('/')}
+          style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.primaryButtonText}>Back to your ledger</Text>
         </Pressable>
       </ScrollView>
     );
@@ -341,6 +370,7 @@ function SettlementForm({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Change the paid date"
+          disabled={submitting}
           onPress={() => setShowDatePicker(true)}
           style={({ pressed }) => [styles.dateButton, pressed && styles.pressed]}
         >
@@ -400,6 +430,7 @@ function SettlementForm({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Pay with UPI app"
+              disabled={submitting || savingUpi}
               onPress={handlePayWithUpi}
               style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
             >
@@ -412,7 +443,7 @@ function SettlementForm({
                   accessibilityLabel="Your UPI ID"
                   autoCapitalize="none"
                   autoCorrect={false}
-                  editable={!savingUpi}
+                  editable={!savingUpi && !submitting}
                   onChangeText={setMyUpiInput}
                   placeholder="name@okbank"
                   placeholderTextColor={colors.inkMuted}
@@ -422,7 +453,7 @@ function SettlementForm({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Save my UPI ID"
-                  disabled={savingUpi}
+                  disabled={savingUpi || submitting}
                   onPress={() => void handleSaveMyUpiId()}
                   style={({ pressed }) => [
                     styles.secondaryButton,
@@ -445,7 +476,7 @@ function SettlementForm({
               accessibilityLabel="Your UPI ID"
               autoCapitalize="none"
               autoCorrect={false}
-              editable={!savingUpi}
+              editable={!savingUpi && !submitting}
               onChangeText={setMyUpiInput}
               placeholder="name@okbank"
               placeholderTextColor={colors.inkMuted}
@@ -455,7 +486,7 @@ function SettlementForm({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Save my UPI ID"
-              disabled={savingUpi}
+              disabled={savingUpi || submitting}
               onPress={() => void handleSaveMyUpiId()}
               style={({ pressed }) => [
                 styles.secondaryButton,
@@ -517,6 +548,7 @@ const styles = StyleSheet.create({
   },
   centered: {
     alignItems: 'center',
+    gap: spacing.md,
     justifyContent: 'center',
     padding: spacing.md,
   },

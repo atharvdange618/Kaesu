@@ -1,8 +1,9 @@
 import { useAuth, useClerk, useUser } from '@clerk/expo';
 import * as SecureStore from 'expo-secure-store';
 import { Redirect, useRouter, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Platform,
   Pressable,
   RefreshControl,
@@ -63,6 +64,7 @@ export default function Index() {
   if (!isLoaded) {
     return (
       <View style={[styles.screen, styles.centered]}>
+        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
         <Text style={styles.mutedText}>Loading Kaesu…</Text>
       </View>
     );
@@ -84,6 +86,12 @@ function HomeScreen() {
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const stateRef = useRef<LoadState>({ kind: 'loading' });
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
   const [newLedgerName, setNewLedgerName] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -114,6 +122,7 @@ function HomeScreen() {
       const first = resolveLedgerSelection(ledgers, selectedOverride ?? storedId);
       if (!first) {
         if (!cancelled) {
+          setRefreshError(null);
           setState({ kind: 'no-ledger' });
         }
         return;
@@ -124,6 +133,7 @@ function HomeScreen() {
         client.getExpenses(first.id),
       ]);
       if (!cancelled) {
+        setRefreshError(null);
         setState({
           kind: 'ready',
           data: {
@@ -139,8 +149,14 @@ function HomeScreen() {
 
     void load()
       .catch((error: unknown) => {
-        if (!cancelled) {
-          setState({ kind: 'error', message: loadErrorMessage(error) });
+        if (cancelled) {
+          return;
+        }
+        const message = loadErrorMessage(error);
+        if (stateRef.current.kind === 'ready') {
+          setRefreshError(message);
+        } else {
+          setState({ kind: 'error', message });
         }
       })
       .finally(() => {
@@ -253,6 +269,7 @@ function HomeScreen() {
   if (state.kind === 'loading') {
     return (
       <View style={[styles.screen, styles.centered]}>
+        <ActivityIndicator accessibilityLabel="Loading your ledger" color={colors.accent} />
         <Text style={styles.mutedText}>Loading your ledger…</Text>
       </View>
     );
@@ -435,6 +452,32 @@ function HomeScreen() {
         </Text>
       ) : null}
 
+      {refreshError ? (
+        <View style={styles.card}>
+          <Text accessibilityRole="alert" style={[styles.cardText, styles.errorText]}>
+            {refreshError}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading your ledger"
+            hitSlop={8}
+            onPress={handleRefresh}
+            style={styles.signOutButton}
+          >
+            <Text style={styles.signOutText}>Try again</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {myStatus === 'former' ? (
+        <View style={styles.card}>
+          <Text style={styles.cardText}>
+            You are a former member of this ledger. You can see balances and settle up, but you
+            cannot add expenses or invite people.
+          </Text>
+        </View>
+      ) : null}
+
       {myStatus === 'active' ? (
         <Pressable
           accessibilityRole="button"
@@ -496,7 +539,11 @@ function HomeScreen() {
         <Text style={styles.heading}>Who pays whom</Text>
         {data.balances.transfers.length === 0 ? (
           <View style={styles.card}>
-            <Text style={styles.cardText}>Nobody owes anybody. All settled up.</Text>
+            <Text style={styles.cardText}>
+              {data.expenses.length === 0
+                ? 'No balances yet. Balances appear once the first expense is logged.'
+                : 'Nobody owes anybody. All settled up.'}
+            </Text>
           </View>
         ) : (
           data.balances.transfers.map((transfer) => {
@@ -537,30 +584,40 @@ function HomeScreen() {
         {data.expenses.length === 0 ? (
           <View style={styles.card}>
             <Text style={styles.cardText}>
-              No expenses yet. Log the first shared bill when money moves.
+              {myStatus === 'former'
+                ? 'No expenses yet in this ledger.'
+                : 'No expenses yet. Log the first shared bill when money moves.'}
             </Text>
           </View>
         ) : (
-          data.expenses.map((expense) => (
-            <View key={expense.id} style={styles.expenseCard}>
-              <View style={styles.chip}>
-                <Text style={styles.chipText}>{labelOfCategory(expense.category)}</Text>
-              </View>
-              <View style={styles.expenseRow}>
-                <View style={styles.expenseMain}>
-                  <Text style={styles.expenseNote}>
-                    {expense.note.trim() ? expense.note : labelOfCategory(expense.category)}
-                  </Text>
-                  <Text style={styles.expenseMeta}>
-                    Paid by {labelOf(expense.paidById)} · shared by{' '}
-                    {expense.participantIds.map(labelOf).join(', ')} ·{' '}
-                    {formatDateLabel(expense.happenedOn)}
-                  </Text>
+          data.expenses.map((expense) => {
+            const payerLabel =
+              expense.paidById === currentUserId
+                ? 'You'
+                : expense.paidByName.trim()
+                  ? expense.paidByName
+                  : labelOf(expense.paidById);
+            return (
+              <View key={expense.id} style={styles.expenseCard}>
+                <View style={styles.chip}>
+                  <Text style={styles.chipText}>{labelOfCategory(expense.category)}</Text>
                 </View>
-                <Text style={styles.expenseAmount}>{formatPaise(expense.amountPaise)}</Text>
+                <View style={styles.expenseRow}>
+                  <View style={styles.expenseMain}>
+                    <Text style={styles.expenseNote}>
+                      {expense.note.trim() ? expense.note : labelOfCategory(expense.category)}
+                    </Text>
+                    <Text style={styles.expenseMeta}>
+                      Paid by {payerLabel} · shared by{' '}
+                      {expense.participantIds.map(labelOf).join(', ')} ·{' '}
+                      {formatDateLabel(expense.happenedOn)}
+                    </Text>
+                  </View>
+                  <Text style={styles.expenseAmount}>{formatPaise(expense.amountPaise)}</Text>
+                </View>
               </View>
-            </View>
-          ))
+            );
+          })
         )}
       </View>
     </ScrollView>
@@ -635,6 +692,7 @@ const styles = StyleSheet.create({
   },
   centered: {
     alignItems: 'center',
+    gap: spacing.md,
     justifyContent: 'center',
     padding: spacing.md,
   },
