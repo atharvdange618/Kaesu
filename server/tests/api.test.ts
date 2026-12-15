@@ -323,6 +323,28 @@ describe('kaesu server api', () => {
     expect(list[0]?.participantIds).toEqual(['user1', 'user2']);
   });
 
+  it('lists settlements with payer and payee names', async () => {
+    const res = await request('GET', `/ledgers/${ledgerId}/settlements`, 'tok-user2');
+    expect(res.status).toBe(200);
+    const settlements = (
+      res.json as {
+        settlements: Array<{
+          fromUserName: string;
+          toUserName: string;
+          amountPaise: number;
+          paidOn: string;
+          note: string;
+        }>;
+      }
+    ).settlements;
+    expect(settlements).toHaveLength(1);
+    expect(settlements[0]?.fromUserName).toBe('Meera');
+    expect(settlements[0]?.toUserName).toBe('Atharv');
+    expect(settlements[0]?.amountPaise).toBe(200000);
+    expect(settlements[0]?.paidOn).toBe('2026-12-06');
+    expect(settlements[0]?.note).toBe('part rent');
+  });
+
   it('records exact shares and moves balances by those shares', async () => {
     const readNet = async (userId: string): Promise<number> => {
       const balances = await request('GET', `/ledgers/${ledgerId}/balances`, 'tok-user1');

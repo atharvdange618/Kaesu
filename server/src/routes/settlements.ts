@@ -1,10 +1,11 @@
 import { and, desc, eq, isNull } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 import { Router } from 'express';
 import { z } from 'zod';
 
 import { getUserId } from '../auth/auth.js';
 import type { Db } from '../db/client.js';
-import { settlements } from '../db/schema.js';
+import { settlements, users } from '../db/schema.js';
 import { ApiError, asyncHandler } from '../lib/errors.js';
 import { newId } from '../lib/ids.js';
 import { amountPaiseSchema, dateStringSchema, userIdSchema } from '../lib/validate.js';
@@ -71,13 +72,27 @@ export function createSettlementRouter(db: Db): Router {
       const userId = getUserId(req);
       const ledgerId = getLedgerIdParam(req);
       requireLedgerMember(db, ledgerId, userId);
+      const fromUsers = alias(users, 'settlement_from_users');
+      const toUsers = alias(users, 'settlement_to_users');
       const rows = db
-        .select()
+        .select({
+          settlement: settlements,
+          fromUserName: fromUsers.name,
+          toUserName: toUsers.name,
+        })
         .from(settlements)
+        .innerJoin(fromUsers, eq(settlements.fromUserId, fromUsers.id))
+        .innerJoin(toUsers, eq(settlements.toUserId, toUsers.id))
         .where(and(eq(settlements.ledgerId, ledgerId), isNull(settlements.deletedAt)))
         .orderBy(desc(settlements.paidOn), desc(settlements.createdAt))
         .all();
-      res.json({ settlements: rows });
+      res.json({
+        settlements: rows.map(({ settlement, fromUserName, toUserName }) => ({
+          ...settlement,
+          fromUserName,
+          toUserName,
+        })),
+      });
     }),
   );
 
