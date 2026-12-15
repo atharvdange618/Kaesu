@@ -7,7 +7,14 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { ApiClientError, createApiClient, resolveApiBaseUrl, type LedgerMember } from '@/lib/api';
 import { EXPENSE_CATEGORY_KEYS, labelOfCategory, type ExpenseCategoryKey } from '@/lib/categories';
-import { formatDateLabel, formatPaise, parseAmountToPaise, toDateString } from '@/lib/format';
+import {
+  formatDateLabel,
+  formatPaise,
+  paiseToRupeeText,
+  parseAmountToPaise,
+  toDateString,
+} from '@/lib/format';
+import { splitExpenseShares } from '@/lib/ledger';
 
 const apiBaseUrl = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, Platform.OS);
 
@@ -58,6 +65,8 @@ function ExpenseForm({
   const [amountText, setAmountText] = useState('');
   const [paidById, setPaidById] = useState('');
   const [participantIds, setParticipantIds] = useState<string[]>([]);
+  const [splitMode, setSplitMode] = useState<'equal' | 'exact'>('equal');
+  const [shareTexts, setShareTexts] = useState<Record<string, string>>({});
   const [category, setCategory] = useState<ExpenseCategoryKey>('other');
   const [happenedOn, setHappenedOn] = useState<Date>(() => new Date());
   const [maximumDate] = useState<Date>(() => new Date());
@@ -115,6 +124,28 @@ function ExpenseForm({
     setParticipantIds((previous) =>
       previous.includes(userId) ? previous.filter((id) => id !== userId) : [...previous, userId],
     );
+    setShareTexts((previous) => {
+      if (!(userId in previous)) {
+        return previous;
+      }
+      const next = { ...previous };
+      delete next[userId];
+      return next;
+    });
+  };
+
+  const handleEqualizeShares = (): void => {
+    const totalPaise = parseAmountToPaise(amountText);
+    if (totalPaise === null || totalPaise <= 0 || participantIds.length === 0) {
+      return;
+    }
+    const shares = splitExpenseShares(totalPaise, participantIds);
+    setShareTexts(
+      participantIds.reduce<Record<string, string>>((next, userId) => {
+        next[userId] = paiseToRupeeText(shares.get(userId) ?? 0);
+        return next;
+      }, {}),
+    );
   };
 
   const handleSubmit = async (): Promise<void> => {
@@ -131,13 +162,38 @@ function ExpenseForm({
       setErrorMessage('Pick at least one person who shares this expense.');
       return;
     }
+    let exactParticipants: Array<{ userId: string; sharePaise: number }> | undefined;
+    if (splitMode === 'exact') {
+      const shares: Array<{ userId: string; sharePaise: number }> = [];
+      for (const userId of participantIds) {
+        const sharePaise = parseAmountToPaise(shareTexts[userId] ?? '');
+        if (sharePaise === null || sharePaise <= 0) {
+          const member = members.find((candidate) => candidate.userId === userId);
+          setErrorMessage(`${member?.name ?? 'A participant'} needs a share above zero.`);
+          return;
+        }
+        shares.push({ userId, sharePaise });
+      }
+      const assignedPaise = shares.reduce((sum, share) => sum + share.sharePaise, 0);
+      if (assignedPaise < amountPaise) {
+        setErrorMessage(`${formatPaise(amountPaise - assignedPaise)} still to assign.`);
+        return;
+      }
+      if (assignedPaise > amountPaise) {
+        setErrorMessage(
+          `Shares are ${formatPaise(assignedPaise - amountPaise)} over the bill total.`,
+        );
+        return;
+      }
+      exactParticipants = shares;
+    }
     setErrorMessage(null);
     setSubmitting(true);
     try {
       const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
       await client.createExpense(ledgerId, {
         paidById,
-        participantIds,
+        ...(exactParticipants ? { participants: exactParticipants } : { participantIds }),
         amountPaise,
         category,
         note: note.trim(),
@@ -206,6 +262,12 @@ function ExpenseForm({
   }
 
   const amountPaise = parseAmountToPaise(amountText);
+  const assignedPaise = participantIds.reduce(
+    (sum, userId) => sum + (parseAmountToPaise(shareTexts[userId] ?? '') ?? 0),
+    0,
+  );
+  const remainingPaise =
+    amountPaise !== null && amountPaise > 0 ? amountPaise - assignedPaise : null;
   const nameSuffix = (member: LedgerMember): string =>
     member.userId === currentUserId ? ' (You)' : '';
 
@@ -252,18 +314,114 @@ function ExpenseForm({
 
       <View style={styles.section}>
         <Text style={styles.heading}>Who shares it</Text>
-        {members.map((member) => (
-          <MemberRow
-            key={`share-${member.userId}`}
-            label={`${member.name}${nameSuffix(member)}`}
-            selected={participantIds.includes(member.userId)}
-            selectionKind="checkbox"
-            onPress={() => toggleParticipant(member.userId)}
-          />
-        ))}
-        <Text style={styles.mutedText}>
-          {participantIds.length} of {members.length} sharing · split equally
-        </Text>
+        <View style={styles.modeRow}>
+          <Pressable
+            accessibilityRole="radio"
+            accessibilityLabel="Split equally"
+            accessibilityState={{ selected: splitMode === 'equal' }}
+            onPress={() => setSplitMode('equal')}
+            style={[styles.categoryChip, splitMode === 'equal' && styles.categoryChipSelected]}
+          >
+            <Text
+              style={[
+                styles.categoryChipText,
+                splitMode === 'equal' && styles.categoryChipTextSelected,
+              ]}
+            >
+              Equal
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="radio"
+            accessibilityLabel="Exact amounts per person"
+            accessibilityState={{ selected: splitMode === 'exact' }}
+            onPress={() => setSplitMode('exact')}
+            style={[styles.categoryChip, splitMode === 'exact' && styles.categoryChipSelected]}
+          >
+            <Text
+              style={[
+                styles.categoryChipText,
+                splitMode === 'exact' && styles.categoryChipTextSelected,
+              ]}
+            >
+              Exact amounts
+            </Text>
+          </Pressable>
+        </View>
+        {members.map((member) => {
+          const isSelected = participantIds.includes(member.userId);
+          if (splitMode === 'exact' && isSelected) {
+            return (
+              <View key={`share-${member.userId}`} style={styles.shareRow}>
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={`${member.name}${nameSuffix(member)}, remove from expense`}
+                  accessibilityState={{ checked: isSelected, selected: isSelected }}
+                  onPress={() => toggleParticipant(member.userId)}
+                  style={({ pressed }) => [styles.shareToggle, pressed && styles.pressed]}
+                >
+                  <View style={[styles.selectionBox, styles.selectionBoxSelected]}>
+                    <Text style={styles.selectionMark}>✓</Text>
+                  </View>
+                  <Text style={styles.bodyText}>{`${member.name}${nameSuffix(member)}`}</Text>
+                </Pressable>
+                <TextInput
+                  accessibilityLabel={`${member.name} share in rupees`}
+                  editable={!submitting}
+                  keyboardType="decimal-pad"
+                  onChangeText={(text) =>
+                    setShareTexts((previous) => ({ ...previous, [member.userId]: text }))
+                  }
+                  placeholder="0"
+                  placeholderTextColor={colors.inkMuted}
+                  style={styles.shareInput}
+                  value={shareTexts[member.userId] ?? ''}
+                />
+              </View>
+            );
+          }
+          return (
+            <MemberRow
+              key={`share-${member.userId}`}
+              label={`${member.name}${nameSuffix(member)}`}
+              selected={isSelected}
+              selectionKind="checkbox"
+              onPress={() => toggleParticipant(member.userId)}
+            />
+          );
+        })}
+        {splitMode === 'equal' ? (
+          <Text style={styles.mutedText}>
+            {participantIds.length} of {members.length} sharing · split equally
+          </Text>
+        ) : (
+          <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Fill shares equally"
+              hitSlop={8}
+              onPress={handleEqualizeShares}
+              style={({ pressed }) => [styles.equalizeButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.linkText}>Fill shares equally</Text>
+            </Pressable>
+            {remainingPaise !== null ? (
+              <Text
+                style={[
+                  styles.mutedText,
+                  remainingPaise === 0 && styles.shareOkText,
+                  remainingPaise < 0 && styles.shareOverText,
+                ]}
+              >
+                {remainingPaise > 0
+                  ? `${formatPaise(remainingPaise)} still to assign`
+                  : remainingPaise < 0
+                    ? `${formatPaise(-remainingPaise)} over the bill total`
+                    : 'Shares add up to the bill total'}
+              </Text>
+            ) : null}
+          </>
+        )}
       </View>
 
       <View style={styles.section}>
@@ -471,6 +629,54 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
+  },
+  modeRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  shareRow: {
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    borderColor: colors.border,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    minHeight: 56,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  shareToggle: {
+    alignItems: 'center',
+    flex: 1,
+    flexDirection: 'row',
+    gap: spacing.md,
+    minHeight: 44,
+  },
+  shareInput: {
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radius.chip,
+    borderWidth: 1,
+    color: colors.ink,
+    fontSize: fontSize.body,
+    fontVariant: ['tabular-nums'],
+    minHeight: 44,
+    paddingHorizontal: spacing.sm,
+    textAlign: 'right',
+    width: 118,
+  },
+  equalizeButton: {
+    justifyContent: 'center',
+    minHeight: 44,
+  },
+  shareOkText: {
+    color: colors.owedToYou,
+    fontWeight: '600',
+  },
+  shareOverText: {
+    color: colors.youOwe,
+    fontWeight: '600',
   },
   selectionBox: {
     alignItems: 'center',
