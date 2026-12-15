@@ -5,11 +5,13 @@ import { fileURLToPath } from 'node:url';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import { and, eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createApp } from '../src/app.js';
 import { openDatabase, type OpenedDatabase } from '../src/db/client.js';
+import { invites as invitesTable, memberships as membershipsTable } from '../src/db/schema.js';
 
 const clerkUsers: Record<string, { name: string; email: string }> = {
   user1: { name: 'Atharv', email: 'atharv@example.com' },
@@ -148,6 +150,98 @@ describe('kaesu server api', () => {
   it('rejects accepting the same invite twice as an active member', async () => {
     const res = await request('POST', '/invites/accept', 'tok-user2', { code: inviteCode });
     expect(res.status).toBe(409);
+  });
+
+  it('lists invites with reusable codes and a 7-day expiry', async () => {
+    const res = await request('GET', `/ledgers/${ledgerId}/invites`, 'tok-user1');
+    expect(res.status).toBe(200);
+    const invites = (
+      res.json as {
+        invites: Array<{
+          code: string;
+          url: string;
+          createdById: string;
+          createdByName: string;
+          createdAt: string;
+          expiresAt: string;
+        }>;
+      }
+    ).invites;
+    expect(invites).toHaveLength(1);
+    const invite = invites[0] as {
+      code: string;
+      url: string;
+      createdById: string;
+      createdByName: string;
+      createdAt: string;
+      expiresAt: string;
+    };
+    expect(invite.code).toBe(inviteCode);
+    expect(invite.url).toBe(`kaesu://join/${inviteCode}`);
+    expect(invite.createdById).toBe('user1');
+    expect(invite.createdByName).toBe('Atharv');
+    const ttlMs = Date.parse(invite.expiresAt) - Date.parse(invite.createdAt);
+    expect(ttlMs).toBeGreaterThan(6.9 * 24 * 60 * 60 * 1000);
+    expect(ttlMs).toBeLessThan(7.1 * 24 * 60 * 60 * 1000);
+  });
+
+  it('lets any active member list invites but hides them from non-members', async () => {
+    expect((await request('GET', `/ledgers/${ledgerId}/invites`, 'tok-user2')).status).toBe(200);
+    expect((await request('GET', `/ledgers/${ledgerId}/invites`, 'tok-user3')).status).toBe(404);
+  });
+
+  it('revokes an invite so its link stops working and it leaves the list', async () => {
+    const created = await request('POST', `/ledgers/${ledgerId}/invites`, 'tok-user1');
+    expect(created.status).toBe(201);
+    const invite = created.json as { id: string; code: string; expiresAt: string };
+    expect(Date.parse(invite.expiresAt)).toBeGreaterThan(Date.now());
+
+    const outsider = await request(
+      'POST',
+      `/ledgers/${ledgerId}/invites/${invite.id}/revoke`,
+      'tok-user3',
+    );
+    expect(outsider.status).toBe(404);
+
+    const missing = await request(
+      'POST',
+      `/ledgers/${ledgerId}/invites/no-such-invite/revoke`,
+      'tok-user1',
+    );
+    expect(missing.status).toBe(404);
+
+    const revoked = await request(
+      'POST',
+      `/ledgers/${ledgerId}/invites/${invite.id}/revoke`,
+      'tok-user2',
+    );
+    expect(revoked.status).toBe(200);
+
+    const accepted = await request('POST', '/invites/accept', 'tok-user3', { code: invite.code });
+    expect(accepted.status).toBe(404);
+
+    const list = await request('GET', `/ledgers/${ledgerId}/invites`, 'tok-user1');
+    const codes = (list.json as { invites: Array<{ code: string }> }).invites.map(
+      (entry) => entry.code,
+    );
+    expect(codes).toEqual([inviteCode]);
+  });
+
+  it('rejects accepting an expired invite', async () => {
+    opened.db
+      .insert(invitesTable)
+      .values({
+        id: 'expired-invite-1',
+        ledgerId,
+        code: 'expired-test-code',
+        createdById: 'user1',
+        expiresAt: new Date(Date.now() - 1000),
+      })
+      .run();
+    const res = await request('POST', '/invites/accept', 'tok-user3', {
+      code: 'expired-test-code',
+    });
+    expect(res.status).toBe(404);
   });
 
   it('rejects an expense with a non-positive amount', async () => {
@@ -368,5 +462,42 @@ describe('kaesu server api', () => {
       ],
     });
     expect(outsider.status).toBe(400);
+  });
+
+  it('blocks former members from listing, creating, and revoking invites', async () => {
+    const created = await request('POST', '/ledgers', 'tok-user3', { name: 'Former check' });
+    expect(created.status).toBe(201);
+    const formerLedgerId = (created.json as { id: string }).id;
+
+    const invite = await request('POST', `/ledgers/${formerLedgerId}/invites`, 'tok-user3');
+    expect(invite.status).toBe(201);
+    const inviteBody = invite.json as { id: string; code: string };
+    expect(
+      (await request('POST', '/invites/accept', 'tok-user1', { code: inviteBody.code })).status,
+    ).toBe(201);
+
+    opened.db
+      .update(membershipsTable)
+      .set({ status: 'former' })
+      .where(
+        and(eq(membershipsTable.ledgerId, formerLedgerId), eq(membershipsTable.userId, 'user1')),
+      )
+      .run();
+
+    expect((await request('GET', `/ledgers/${formerLedgerId}/invites`, 'tok-user1')).status).toBe(
+      403,
+    );
+    expect((await request('POST', `/ledgers/${formerLedgerId}/invites`, 'tok-user1')).status).toBe(
+      403,
+    );
+    expect(
+      (
+        await request(
+          'POST',
+          `/ledgers/${formerLedgerId}/invites/${inviteBody.id}/revoke`,
+          'tok-user1',
+        )
+      ).status,
+    ).toBe(403);
   });
 });

@@ -64,10 +64,11 @@ export const invites = sqliteTable(
     ledgerId: text('ledger_id')
       .notNull()
       .references(() => ledgers.id, { onDelete: 'cascade' }),
-    codeHash: text('code_hash').notNull().unique(),
+    code: text('code').notNull().unique(),
     createdById: text('created_by_id')
       .notNull()
       .references(() => users.id),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
     revokedAt: integer('revoked_at', { mode: 'timestamp_ms' }),
     createdAt: timestampMs('created_at'),
   },

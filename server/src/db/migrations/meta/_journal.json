@@ -15,6 +15,13 @@
       "when": 1797319462285,
       "tag": "0001_special_gunslinger",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797366179043,
+      "tag": "0002_invite_codes",
+      "breakpoints": true
     }
   ]
 }

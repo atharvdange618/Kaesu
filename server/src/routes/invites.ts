@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull, or } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
 
@@ -6,7 +6,6 @@ import { getUserId } from '../auth/auth.js';
 import type { Db } from '../db/client.js';
 import { invites, ledgers, memberships } from '../db/schema.js';
 import { ApiError, asyncHandler } from '../lib/errors.js';
-import { hashInviteCode } from '../lib/ids.js';
 import { getMembership } from '../services/ledger-access.js';
 
 const acceptSchema = z.object({
@@ -21,10 +20,17 @@ export function createInviteRouter(db: Db): Router {
     asyncHandler(async (req, res) => {
       const userId = getUserId(req);
       const { code } = acceptSchema.parse(req.body);
+      const now = new Date();
       const [invite] = db
         .select()
         .from(invites)
-        .where(and(eq(invites.codeHash, hashInviteCode(code)), isNull(invites.revokedAt)))
+        .where(
+          and(
+            eq(invites.code, code),
+            isNull(invites.revokedAt),
+            or(isNull(invites.expiresAt), gt(invites.expiresAt, now)),
+          ),
+        )
         .limit(1)
         .all();
       if (!invite) {
@@ -36,7 +42,6 @@ export function createInviteRouter(db: Db): Router {
         throw ApiError.conflict('Already a member of this ledger');
       }
 
-      const now = new Date();
       if (existing) {
         // Rejoining after leaving: reactivate the same membership row.
         db.update(memberships)
