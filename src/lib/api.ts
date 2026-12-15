@@ -61,12 +61,24 @@ export interface LedgerBalances {
   transfers: BalanceTransfer[];
 }
 
+export interface ExpenseParticipant {
+  userId: string;
+  /** Stored share in paise. */
+  sharePaise: number;
+}
+
+export interface ExpenseParticipantInput {
+  userId: string;
+  sharePaise: number;
+}
+
 export interface Expense {
   id: string;
   ledgerId: string;
   paidById: string;
   paidByName: string;
   participantIds: string[];
+  participants: ExpenseParticipant[];
   amountPaise: number;
   category: string;
   note: string;
@@ -85,7 +97,10 @@ export interface JoinedLedger {
 
 export interface CreateExpenseInput {
   paidById: string;
-  participantIds: string[];
+  /** Equal split among these participants. Send exactly one of participantIds or participants. */
+  participantIds?: string[];
+  /** Exact per-person shares in paise. Send exactly one of participantIds or participants. */
+  participants?: ExpenseParticipantInput[];
   amountPaise: number;
   category: string;
   note: string;
@@ -410,9 +425,21 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
     },
 
     async createExpense(ledgerId: string, input: CreateExpenseInput): Promise<{ id: string }> {
+      const payload: Record<string, unknown> = {
+        paidById: input.paidById,
+        amountPaise: input.amountPaise,
+        category: input.category,
+        note: input.note,
+        happenedOn: input.happenedOn,
+      };
+      if (input.participants) {
+        payload.participants = input.participants;
+      } else {
+        payload.participantIds = input.participantIds ?? [];
+      }
       const body = await request(`/ledgers/${encodeURIComponent(ledgerId)}/expenses`, {
         method: 'POST',
-        body: JSON.stringify(input),
+        body: JSON.stringify(payload),
       });
       const record = body as Record<string, unknown>;
       return { id: stringField(record, 'id', 201) };
@@ -439,6 +466,12 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
         paidById: stringField(expense, 'paidById', 200),
         paidByName: stringField(expense, 'paidByName', 200),
         participantIds: stringArrayField(expense, 'participantIds', 200),
+        participants: recordsOf(arrayField(expense, 'participants', 200), 200).map(
+          (participant) => ({
+            userId: stringField(participant, 'userId', 200),
+            sharePaise: numberField(participant, 'sharePaise', 200),
+          }),
+        ),
         amountPaise: numberField(expense, 'amountPaise', 200),
         category: stringField(expense, 'category', 200),
         note: stringField(expense, 'note', 200),

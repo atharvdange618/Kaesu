@@ -103,6 +103,10 @@ describe('api client', () => {
               paidById: 'u1',
               paidByName: 'Atharv',
               participantIds: ['u1', 'u2'],
+              participants: [
+                { userId: 'u1', sharePaise: 50000 },
+                { userId: 'u2', sharePaise: 50000 },
+              ],
               amountPaise: 100000,
               category: 'rent',
               note: 'December rent',
@@ -121,6 +125,10 @@ describe('api client', () => {
     expect(balances.transfers).toEqual([{ fromUserId: 'u2', toUserId: 'u1', amountPaise: 500 }]);
     const expenses = await client.getExpenses('l1');
     expect(expenses[0]?.participantIds).toEqual(['u1', 'u2']);
+    expect(expenses[0]?.participants).toEqual([
+      { userId: 'u1', sharePaise: 50000 },
+      { userId: 'u2', sharePaise: 50000 },
+    ]);
     expect(expenses[0]?.paidByName).toBe('Atharv');
   });
 
@@ -218,6 +226,41 @@ describe('api client', () => {
       category: 'groceries',
       note: 'Rice and oil',
       happenedOn: '2026-12-05',
+    });
+  });
+
+  it('posts an expense with exact per-person shares', async () => {
+    const { client, calls } = makeClient(() => Promise.resolve(jsonResponse(201, { id: 'e10' })));
+
+    const created = await client.createExpense('l1', {
+      paidById: 'u2',
+      participants: [
+        { userId: 'u1', sharePaise: 2500 },
+        { userId: 'u2', sharePaise: 3500 },
+        { userId: 'u3', sharePaise: 4000 },
+      ],
+      amountPaise: 10000,
+      category: 'other',
+      note: 'Shared bill',
+      happenedOn: '2026-12-14',
+    });
+
+    expect(created).toEqual({ id: 'e10' });
+    const rawBody: unknown = calls[0]?.init?.body;
+    if (typeof rawBody !== 'string') {
+      throw new Error('expected a JSON string body');
+    }
+    expect(JSON.parse(rawBody) as unknown).toEqual({
+      paidById: 'u2',
+      amountPaise: 10000,
+      category: 'other',
+      note: 'Shared bill',
+      happenedOn: '2026-12-14',
+      participants: [
+        { userId: 'u1', sharePaise: 2500 },
+        { userId: 'u2', sharePaise: 3500 },
+        { userId: 'u3', sharePaise: 4000 },
+      ],
     });
   });
 
