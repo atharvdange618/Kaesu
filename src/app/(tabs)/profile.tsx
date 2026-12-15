@@ -1,0 +1,508 @@
+import { useAuth, useClerk, useUser } from '@clerk/expo';
+import { Redirect } from 'expo-router';
+import { useState } from 'react';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+
+import { Avatar } from '@/components/Avatar';
+import { colors, fontSize, radius, spacing } from '@/constants/theme';
+import { createApiClient, resolveApiBaseUrl } from '@/lib/api';
+import { ledgerErrorMessage, useLedgerData } from '@/lib/ledger-data';
+
+const apiBaseUrl = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, Platform.OS);
+
+export default function ProfileScreen() {
+  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const { user } = useUser();
+  const { signOut } = useClerk();
+  const data = useLedgerData();
+
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
+  const [nameBusy, setNameBusy] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+
+  const [editingUpi, setEditingUpi] = useState(false);
+  const [upiDraft, setUpiDraft] = useState('');
+  const [upiBusy, setUpiBusy] = useState(false);
+  const [upiError, setUpiError] = useState<string | null>(null);
+  const [savedUpiId, setSavedUpiId] = useState<string | null>(null);
+
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+
+  if (!isLoaded) {
+    return (
+      <View style={[styles.screen, styles.centered]}>
+        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
+        <Text style={styles.mutedText}>Loading Kaesu…</Text>
+      </View>
+    );
+  }
+
+  if (!isSignedIn) {
+    return <Redirect href="/sign-in" />;
+  }
+
+  const displayName =
+    user?.fullName ??
+    [user?.firstName, user?.lastName].filter(Boolean).join(' ') ??
+    user?.primaryEmailAddress?.emailAddress ??
+    'You';
+  const email =
+    user?.primaryEmailAddress?.emailAddress ?? user?.emailAddresses[0]?.emailAddress ?? '';
+
+  const loaderUpiId = data.state.kind === 'ready' ? data.state.data.syncedUser.upiId : null;
+  const displayUpiId = savedUpiId ?? loaderUpiId;
+
+  const ledgersValue =
+    data.state.kind === 'ready'
+      ? data.state.data.ledgers.length > 0
+        ? data.state.data.ledgers.map((ledger) => ledger.name).join(' · ')
+        : 'No ledgers yet'
+      : data.state.kind === 'no-ledger'
+        ? 'No ledgers yet'
+        : 'Loading…';
+  const ledgersMeta =
+    data.state.kind === 'ready'
+      ? `${data.state.data.ledgers.length} ${data.state.data.ledgers.length === 1 ? 'ledger' : 'ledgers'} · switch from the Home drawer`
+      : null;
+
+  const handleEditName = (): void => {
+    setNameDraft(displayName);
+    setNameError(null);
+    setEditingName(true);
+  };
+
+  const handleSaveName = async (): Promise<void> => {
+    const trimmed = nameDraft.trim();
+    if (!trimmed) {
+      setNameError('Enter your name first.');
+      return;
+    }
+    if (!user) {
+      return;
+    }
+    setNameError(null);
+    setNameBusy(true);
+    try {
+      const parts = trimmed.split(/\s+/);
+      const firstName = parts[0] ?? trimmed;
+      const lastName = parts.slice(1).join(' ');
+      await user.update({ firstName, lastName: lastName || null });
+      await user.reload();
+      setEditingName(false);
+    } catch (error) {
+      console.error('Updating name failed', error);
+      setNameError('Could not update your name. Try again.');
+    } finally {
+      setNameBusy(false);
+    }
+  };
+
+  const handleEditUpi = (): void => {
+    setUpiDraft(displayUpiId ?? '');
+    setUpiError(null);
+    setEditingUpi(true);
+  };
+
+  const handleSaveUpi = async (): Promise<void> => {
+    const value = upiDraft.trim();
+    if (!value) {
+      setUpiError('Type your UPI ID first, like name@okbank.');
+      return;
+    }
+    setUpiError(null);
+    setUpiBusy(true);
+    try {
+      const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
+      const saved = await client.setMyUpiId(value);
+      setSavedUpiId(saved.upiId);
+      setEditingUpi(false);
+    } catch (error) {
+      console.error('Saving UPI ID failed', error);
+      setUpiError(ledgerErrorMessage(error));
+    } finally {
+      setUpiBusy(false);
+    }
+  };
+
+  const handleSignOut = async (): Promise<void> => {
+    setSignOutError(null);
+    setSigningOut(true);
+    try {
+      await signOut();
+    } catch (error) {
+      console.error('Sign out failed', error);
+      setSignOutError('Could not sign out. Try again.');
+      setSigningOut(false);
+    }
+  };
+
+  return (
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Text style={styles.title}>Profile</Text>
+
+        <View style={styles.identity}>
+          <Avatar name={displayName} size={64} tint="me" />
+          <Text style={styles.identityName}>{displayName}</Text>
+          <Text style={styles.meta}>{email}</Text>
+        </View>
+
+        {data.state.kind === 'error' ? (
+          <View style={[styles.card, styles.bannerRow]}>
+            <Text accessibilityRole="alert" style={[styles.cardText, styles.errorText]}>
+              {data.state.message}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading your details"
+              hitSlop={8}
+              onPress={data.retry}
+              style={styles.linkButton}
+            >
+              <Text style={styles.linkText}>Try again</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        <View style={styles.rows}>
+          <View style={styles.row}>
+            <View style={styles.grow}>
+              <Text style={styles.caption}>Full name</Text>
+              {editingName ? (
+                <TextInput
+                  accessibilityLabel="Full name"
+                  autoCapitalize="words"
+                  editable={!nameBusy}
+                  onChangeText={setNameDraft}
+                  placeholder="Your name"
+                  placeholderTextColor={colors.inkMuted}
+                  style={styles.input}
+                  value={nameDraft}
+                />
+              ) : (
+                <Text style={styles.rowValue}>{displayName}</Text>
+              )}
+              {nameError ? (
+                <Text accessibilityRole="alert" style={styles.errorText}>
+                  {nameError}
+                </Text>
+              ) : null}
+            </View>
+            {editingName ? (
+              <View style={styles.rowActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Save name"
+                  disabled={nameBusy}
+                  hitSlop={8}
+                  onPress={() => void handleSaveName()}
+                  style={styles.rowActionButton}
+                >
+                  <Text style={styles.rowActionText}>{nameBusy ? 'Saving…' : 'Save'}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel editing name"
+                  disabled={nameBusy}
+                  hitSlop={8}
+                  onPress={() => setEditingName(false)}
+                  style={styles.rowActionButton}
+                >
+                  <Text style={styles.rowCancelText}>Cancel</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Edit name"
+                hitSlop={8}
+                onPress={handleEditName}
+                style={styles.rowActionButton}
+              >
+                <Text style={styles.rowActionText}>Edit</Text>
+              </Pressable>
+            )}
+          </View>
+
+          <View style={styles.row}>
+            <View style={styles.grow}>
+              <Text style={styles.caption}>UPI ID</Text>
+              {editingUpi ? (
+                <TextInput
+                  accessibilityLabel="Your UPI ID"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!upiBusy}
+                  onChangeText={setUpiDraft}
+                  placeholder="name@okbank"
+                  placeholderTextColor={colors.inkMuted}
+                  style={styles.input}
+                  value={upiDraft}
+                />
+              ) : (
+                <Text style={styles.rowValue}>{displayUpiId ?? 'Not set'}</Text>
+              )}
+              <Text style={styles.meta}>Used on settle screens when others pay you</Text>
+              {upiError ? (
+                <Text accessibilityRole="alert" style={styles.errorText}>
+                  {upiError}
+                </Text>
+              ) : null}
+            </View>
+            {editingUpi ? (
+              <View style={styles.rowActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Save UPI ID"
+                  disabled={upiBusy}
+                  hitSlop={8}
+                  onPress={() => void handleSaveUpi()}
+                  style={styles.rowActionButton}
+                >
+                  <Text style={styles.rowActionText}>{upiBusy ? 'Saving…' : 'Save'}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel editing UPI ID"
+                  disabled={upiBusy}
+                  hitSlop={8}
+                  onPress={() => setEditingUpi(false)}
+                  style={styles.rowActionButton}
+                >
+                  <Text style={styles.rowCancelText}>Cancel</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Change UPI ID"
+                hitSlop={8}
+                onPress={handleEditUpi}
+                style={styles.rowActionButton}
+              >
+                <Text style={styles.rowActionText}>Change</Text>
+              </Pressable>
+            )}
+          </View>
+
+          <View style={styles.row}>
+            <View style={styles.grow}>
+              <Text style={styles.caption}>Ledgers joined</Text>
+              <Text style={styles.rowValue}>{ledgersValue}</Text>
+              {ledgersMeta ? <Text style={styles.meta}>{ledgersMeta}</Text> : null}
+            </View>
+          </View>
+
+          <View style={styles.row}>
+            <View style={styles.grow}>
+              <Text style={styles.caption}>Email</Text>
+              <Text style={styles.rowValue}>{email}</Text>
+              <Text style={styles.meta}>Managed by your sign-in</Text>
+            </View>
+          </View>
+        </View>
+      </ScrollView>
+
+      <View style={styles.footBar}>
+        {signOutError ? (
+          <Text accessibilityRole="alert" style={[styles.errorText, styles.signOutError]}>
+            {signOutError}
+          </Text>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Sign out"
+          disabled={signingOut}
+          onPress={() => void handleSignOut()}
+          style={({ pressed }) => [
+            styles.signOutButton,
+            pressed && styles.pressed,
+            signingOut && styles.busyButton,
+          ]}
+        >
+          <Text style={styles.signOutButtonText}>{signingOut ? 'Signing out…' : 'Sign out'}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    backgroundColor: colors.background,
+    flex: 1,
+  },
+  centered: {
+    alignItems: 'center',
+    gap: spacing.md,
+    justifyContent: 'center',
+    padding: spacing.md,
+  },
+  content: {
+    padding: spacing.md,
+    paddingBottom: spacing.lg,
+  },
+  title: {
+    color: colors.ink,
+    fontSize: 19,
+    fontWeight: '700',
+  },
+  identity: {
+    alignItems: 'center',
+    marginTop: spacing.lg,
+  },
+  identityName: {
+    color: colors.ink,
+    fontSize: 19,
+    fontWeight: '700',
+    marginTop: spacing.sm + 2,
+  },
+  meta: {
+    color: colors.inkMuted,
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 2,
+  },
+  mutedText: {
+    color: colors.inkMuted,
+    fontSize: fontSize.body,
+  },
+  rows: {
+    marginTop: spacing.lg,
+  },
+  row: {
+    alignItems: 'flex-start',
+    borderTopColor: colors.border,
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingVertical: spacing.sm + 2,
+  },
+  grow: {
+    flex: 1,
+    minWidth: 0,
+  },
+  caption: {
+    color: colors.inkMuted,
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+  },
+  rowValue: {
+    color: colors.ink,
+    fontSize: fontSize.body,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  rowActions: {
+    alignItems: 'flex-end',
+  },
+  rowActionButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    minWidth: 44,
+    paddingHorizontal: spacing.sm,
+  },
+  rowActionText: {
+    color: colors.accent,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  rowCancelText: {
+    color: colors.inkMuted,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  input: {
+    backgroundColor: colors.card,
+    borderColor: colors.border,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    color: colors.ink,
+    fontSize: fontSize.body,
+    marginTop: spacing.xs,
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  errorText: {
+    color: colors.youOwe,
+    fontSize: fontSize.body,
+    fontWeight: '600',
+    marginTop: spacing.xs,
+  },
+  card: {
+    backgroundColor: colors.card,
+    borderColor: colors.border,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    marginTop: spacing.md,
+    padding: spacing.md,
+  },
+  cardText: {
+    color: colors.ink,
+    flexShrink: 1,
+    fontSize: fontSize.body,
+  },
+  bannerRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.md,
+    justifyContent: 'space-between',
+  },
+  linkButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: spacing.sm,
+  },
+  linkText: {
+    color: colors.accent,
+    fontSize: fontSize.body,
+    fontWeight: '600',
+  },
+  footBar: {
+    backgroundColor: colors.background,
+    padding: spacing.md,
+    // Lifts the button clear of the strip the dev LogBox banner blocks.
+    paddingBottom: spacing.xl * 5,
+  },
+  signOutError: {
+    marginBottom: spacing.sm,
+    marginTop: 0,
+  },
+  signOutButton: {
+    alignItems: 'center',
+    backgroundColor: 'transparent',
+    borderColor: colors.youOwe,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+  },
+  signOutButtonText: {
+    color: colors.youOwe,
+    fontSize: fontSize.body,
+    fontWeight: '700',
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+  busyButton: {
+    opacity: 0.6,
+  },
+});
