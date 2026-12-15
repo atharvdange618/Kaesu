@@ -146,6 +146,7 @@ export interface ApiClientDeps {
   baseUrl: string;
   getToken: () => Promise<string | null>;
   fetchFn?: FetchFn;
+  timeoutMs?: number;
 }
 
 /**
@@ -299,14 +300,29 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
       headers.authorization = `Bearer ${token}`;
     }
 
+    const timeoutMs = deps.timeoutMs ?? 15_000;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      controller.abort();
+    }, timeoutMs);
+
     let response: Response;
     try {
-      response = await fetchFn(`${baseUrl}${path}`, { ...init, headers });
+      response = await fetchFn(`${baseUrl}${path}`, {
+        ...init,
+        headers,
+        signal: controller.signal,
+      });
     } catch {
+      if (controller.signal.aborted) {
+        throw new ApiClientError(0, 'The server took too long to reply. Try again.');
+      }
       throw new ApiClientError(
         0,
         'Could not reach the server. Check that the API is running and try again.',
       );
+    } finally {
+      clearTimeout(timer);
     }
 
     const body: unknown = await response.json().catch(() => null);

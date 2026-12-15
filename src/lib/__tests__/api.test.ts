@@ -164,6 +164,24 @@ describe('api client', () => {
     expect((error as ApiClientError).message).toContain('Could not reach the server');
   });
 
+  it('times out a request the server never answers', async () => {
+    const client = createApiClient({
+      baseUrl: 'http://api.test',
+      getToken: () => Promise.resolve('tok-123'),
+      timeoutMs: 10,
+      fetchFn: (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new Error('aborted'));
+          });
+        }),
+    });
+
+    await expect(client.listLedgers()).rejects.toEqual(
+      new ApiClientError(0, 'The server took too long to reply. Try again.'),
+    );
+  });
+
   it('creates an invite and returns the join link', async () => {
     const { client, calls } = makeClient(() =>
       Promise.resolve(
