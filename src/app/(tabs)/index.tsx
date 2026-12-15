@@ -562,7 +562,7 @@ function HomeScreen() {
                 onChangeText={setDrawerName}
                 placeholder="New ledger name"
                 placeholderTextColor={colors.inkMuted}
-                style={styles.input}
+                style={[styles.input, styles.drawerInput]}
                 value={drawerName}
               />
               {drawerError ? (
@@ -873,9 +873,7 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     left: 0,
     padding: spacing.md,
-    // The tab bar container swallows touches in an invisible strip at the
-    // panel bottom (verified on device), so the footer sits above it.
-    paddingBottom: spacing.xl * 5,
+    paddingBottom: spacing.md,
     paddingTop: spacing.lg,
     position: 'absolute',
     top: 0,
@@ -944,8 +942,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   drawerFooter: {
+    borderTopColor: colors.border,
+    borderTopWidth: 1,
     gap: spacing.sm,
     paddingTop: spacing.md,
+  },
+  drawerInput: {
+    backgroundColor: colors.background,
   },
   drawerInviteRow: {
     alignItems: 'center',
