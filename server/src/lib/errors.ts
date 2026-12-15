@@ -28,15 +28,6 @@ export class ApiError extends Error {
   }
 }
 
-/** Wrap an async handler so rejections reach the error handler on Express 5 too. */
-export function asyncHandler(
-  handler: (req: Request, res: Response, next: NextFunction) => Promise<void>,
-): (req: Request, res: Response, next: NextFunction) => void {
-  return (req, res, next) => {
-    handler(req, res, next).catch(next);
-  };
-}
-
 export function errorHandler(
   error: unknown,
   req: Request,

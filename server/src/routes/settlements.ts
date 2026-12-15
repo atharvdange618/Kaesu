@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { getUserId } from '../auth/auth.js';
 import type { Db } from '../db/client.js';
 import { activityLog, settlements, users } from '../db/schema.js';
-import { ApiError, asyncHandler } from '../lib/errors.js';
+import { ApiError } from '../lib/errors.js';
 import { newId } from '../lib/ids.js';
 import { amountPaiseSchema, dateStringSchema, userIdSchema } from '../lib/validate.js';
 import { activityRowValues } from '../services/activity.js';
@@ -33,94 +33,88 @@ const createSettlementSchema = z
 export function createSettlementRouter(db: Db): Router {
   const router = Router();
 
-  router.post(
-    '/:ledgerId/settlements',
-    asyncHandler(async (req, res) => {
-      const userId = getUserId(req);
-      const ledgerId = getLedgerIdParam(req);
-      const input = createSettlementSchema.parse(req.body);
+  router.post('/:ledgerId/settlements', async (req, res) => {
+    const userId = getUserId(req);
+    const ledgerId = getLedgerIdParam(req);
+    const input = createSettlementSchema.parse(req.body);
 
-      // Any active member may record; a former member may only record their own payment.
-      const actor = requireLedgerMember(db, ledgerId, userId);
-      const actorIsParty = userId === input.fromUserId || userId === input.toUserId;
-      if (actor.status !== 'active' && !actorIsParty) {
-        throw new ApiError(403, 'Former members can only record their own settlements');
-      }
-      assertLedgerMembers(db, ledgerId, [input.fromUserId, input.toUserId]);
+    // Any active member may record; a former member may only record their own payment.
+    const actor = requireLedgerMember(db, ledgerId, userId);
+    const actorIsParty = userId === input.fromUserId || userId === input.toUserId;
+    if (actor.status !== 'active' && !actorIsParty) {
+      throw new ApiError(403, 'Former members can only record their own settlements');
+    }
+    assertLedgerMembers(db, ledgerId, [input.fromUserId, input.toUserId]);
 
-      const settlementId = newId();
-      const utr = input.utr ?? null;
-      db.transaction((tx) => {
-        tx.insert(settlements)
-          .values({
-            id: settlementId,
-            ledgerId,
-            fromUserId: input.fromUserId,
-            toUserId: input.toUserId,
-            amountPaise: input.amountPaise,
-            paidOn: input.paidOn,
-            note: input.note,
-            utr,
-            recordedById: userId,
-          })
-          .run();
-        tx.insert(activityLog)
-          .values(
-            activityRowValues({
-              ledgerId,
-              actorId: userId,
-              entityType: 'settlement',
-              entityId: settlementId,
-              action: 'created',
-              snapshot: {
-                id: settlementId,
-                ledgerId,
-                fromUserId: input.fromUserId,
-                toUserId: input.toUserId,
-                amountPaise: input.amountPaise,
-                paidOn: input.paidOn,
-                note: input.note,
-                utr,
-              },
-              changes: null,
-            }),
-          )
-          .run();
-      });
-
-      res.status(201).json({ id: settlementId });
-    }),
-  );
-
-  router.get(
-    '/:ledgerId/settlements',
-    asyncHandler(async (req, res) => {
-      const userId = getUserId(req);
-      const ledgerId = getLedgerIdParam(req);
-      requireLedgerMember(db, ledgerId, userId);
-      const fromUsers = alias(users, 'settlement_from_users');
-      const toUsers = alias(users, 'settlement_to_users');
-      const rows = db
-        .select({
-          settlement: settlements,
-          fromUserName: fromUsers.name,
-          toUserName: toUsers.name,
+    const settlementId = newId();
+    const utr = input.utr ?? null;
+    db.transaction((tx) => {
+      tx.insert(settlements)
+        .values({
+          id: settlementId,
+          ledgerId,
+          fromUserId: input.fromUserId,
+          toUserId: input.toUserId,
+          amountPaise: input.amountPaise,
+          paidOn: input.paidOn,
+          note: input.note,
+          utr,
+          recordedById: userId,
         })
-        .from(settlements)
-        .innerJoin(fromUsers, eq(settlements.fromUserId, fromUsers.id))
-        .innerJoin(toUsers, eq(settlements.toUserId, toUsers.id))
-        .where(and(eq(settlements.ledgerId, ledgerId), isNull(settlements.deletedAt)))
-        .orderBy(desc(settlements.paidOn), desc(settlements.createdAt))
-        .all();
-      res.json({
-        settlements: rows.map(({ settlement, fromUserName, toUserName }) => ({
-          ...settlement,
-          fromUserName,
-          toUserName,
-        })),
-      });
-    }),
-  );
+        .run();
+      tx.insert(activityLog)
+        .values(
+          activityRowValues({
+            ledgerId,
+            actorId: userId,
+            entityType: 'settlement',
+            entityId: settlementId,
+            action: 'created',
+            snapshot: {
+              id: settlementId,
+              ledgerId,
+              fromUserId: input.fromUserId,
+              toUserId: input.toUserId,
+              amountPaise: input.amountPaise,
+              paidOn: input.paidOn,
+              note: input.note,
+              utr,
+            },
+            changes: null,
+          }),
+        )
+        .run();
+    });
+
+    res.status(201).json({ id: settlementId });
+  });
+
+  router.get('/:ledgerId/settlements', async (req, res) => {
+    const userId = getUserId(req);
+    const ledgerId = getLedgerIdParam(req);
+    requireLedgerMember(db, ledgerId, userId);
+    const fromUsers = alias(users, 'settlement_from_users');
+    const toUsers = alias(users, 'settlement_to_users');
+    const rows = db
+      .select({
+        settlement: settlements,
+        fromUserName: fromUsers.name,
+        toUserName: toUsers.name,
+      })
+      .from(settlements)
+      .innerJoin(fromUsers, eq(settlements.fromUserId, fromUsers.id))
+      .innerJoin(toUsers, eq(settlements.toUserId, toUsers.id))
+      .where(and(eq(settlements.ledgerId, ledgerId), isNull(settlements.deletedAt)))
+      .orderBy(desc(settlements.paidOn), desc(settlements.createdAt))
+      .all();
+    res.json({
+      settlements: rows.map(({ settlement, fromUserName, toUserName }) => ({
+        ...settlement,
+        fromUserName,
+        toUserName,
+      })),
+    });
+  });
 
   return router;
 }

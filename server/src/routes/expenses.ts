@@ -7,7 +7,7 @@ import type { Db } from '../db/client.js';
 import { activityLog, expenseParticipants, expenses, users } from '../db/schema.js';
 import { splitExpenseShares, validateExpenseShares } from '../../../shared/ledger.js';
 import { EXPENSE_CATEGORIES } from '../lib/categories.js';
-import { ApiError, asyncHandler } from '../lib/errors.js';
+import { ApiError } from '../lib/errors.js';
 import { newId } from '../lib/ids.js';
 import { amountPaiseSchema, dateStringSchema, userIdSchema } from '../lib/validate.js';
 import {
@@ -139,240 +139,225 @@ function getExpenseIdParam(req: Request): string {
 export function createExpenseRouter(db: Db): Router {
   const router = Router();
 
-  router.post(
-    '/:ledgerId/expenses',
-    asyncHandler(async (req, res) => {
-      const userId = getUserId(req);
-      const ledgerId = getLedgerIdParam(req);
-      requireActiveMember(db, ledgerId, userId);
-      const input = createExpenseSchema.parse(req.body);
-      const { participantIds, shares } = resolveShares(input);
-      assertActiveMembers(db, ledgerId, [input.paidById, ...participantIds]);
+  router.post('/:ledgerId/expenses', async (req, res) => {
+    const userId = getUserId(req);
+    const ledgerId = getLedgerIdParam(req);
+    requireActiveMember(db, ledgerId, userId);
+    const input = createExpenseSchema.parse(req.body);
+    const { participantIds, shares } = resolveShares(input);
+    assertActiveMembers(db, ledgerId, [input.paidById, ...participantIds]);
 
-      const expenseId = newId();
-      const now = new Date();
-      const participants = snapshotParticipants(participantIds, shares);
-      const snapshot = buildExpenseSnapshot({
-        id: expenseId,
-        ledgerId,
-        paidById: input.paidById,
-        paidByName: getUserName(db, input.paidById),
-        amountPaise: input.amountPaise,
-        category: input.category,
-        note: input.note,
-        happenedOn: input.happenedOn,
-        participants,
-      });
-      db.transaction((tx) => {
-        tx.insert(expenses)
-          .values({
-            id: expenseId,
-            ledgerId,
-            paidById: input.paidById,
-            amountPaise: input.amountPaise,
-            category: input.category,
-            note: input.note,
-            happenedOn: input.happenedOn,
-            createdById: userId,
-            createdAt: now,
-            updatedAt: now,
-          })
-          .run();
-        participants.forEach((participant, position) => {
-          tx.insert(expenseParticipants)
-            .values({
-              expenseId,
-              userId: participant.userId,
-              position,
-              sharePaise: participant.sharePaise,
-            })
-            .run();
-        });
-        tx.insert(activityLog)
-          .values(
-            activityRowValues({
-              ledgerId,
-              actorId: userId,
-              entityType: 'expense',
-              entityId: expenseId,
-              action: 'created',
-              snapshot,
-              changes: null,
-            }),
-          )
-          .run();
-      });
-
-      res.status(201).json({ id: expenseId });
-    }),
-  );
-
-  router.put(
-    '/:ledgerId/expenses/:expenseId',
-    asyncHandler(async (req, res) => {
-      const userId = getUserId(req);
-      const ledgerId = getLedgerIdParam(req);
-      requireActiveMember(db, ledgerId, userId);
-      const expenseId = getExpenseIdParam(req);
-      const input = createExpenseSchema.parse(req.body);
-      const before = loadExpenseSnapshot(db, ledgerId, expenseId);
-      const { participantIds, shares } = resolveShares(input);
-      assertEditableMembers(
-        db,
-        ledgerId,
-        [input.paidById, ...participantIds],
-        [before.paidById, ...before.participants.map((participant) => participant.userId)],
-      );
-
-      const participants = snapshotParticipants(participantIds, shares);
-      const afterValues = {
-        paidById: input.paidById,
-        amountPaise: input.amountPaise,
-        category: input.category,
-        note: input.note,
-        happenedOn: input.happenedOn,
-        participants,
-      };
-      const changes = diffExpense(before, afterValues);
-      if (!changes) {
-        res.json({ id: expenseId });
-        return;
-      }
-
-      const now = new Date();
-      const snapshot = buildExpenseSnapshot({
-        id: expenseId,
-        ledgerId,
-        paidByName: getUserName(db, input.paidById),
-        ...afterValues,
-      });
-      db.transaction((tx) => {
-        tx.update(expenses)
-          .set({
-            paidById: input.paidById,
-            amountPaise: input.amountPaise,
-            category: input.category,
-            note: input.note,
-            happenedOn: input.happenedOn,
-            updatedAt: now,
-          })
-          .where(eq(expenses.id, expenseId))
-          .run();
-        tx.delete(expenseParticipants).where(eq(expenseParticipants.expenseId, expenseId)).run();
-        participants.forEach((participant, position) => {
-          tx.insert(expenseParticipants)
-            .values({
-              expenseId,
-              userId: participant.userId,
-              position,
-              sharePaise: participant.sharePaise,
-            })
-            .run();
-        });
-        tx.insert(activityLog)
-          .values(
-            activityRowValues({
-              ledgerId,
-              actorId: userId,
-              entityType: 'expense',
-              entityId: expenseId,
-              action: 'updated',
-              snapshot,
-              changes,
-            }),
-          )
-          .run();
-      });
-
-      res.json({ id: expenseId });
-    }),
-  );
-
-  router.delete(
-    '/:ledgerId/expenses/:expenseId',
-    asyncHandler(async (req, res) => {
-      const userId = getUserId(req);
-      const ledgerId = getLedgerIdParam(req);
-      requireActiveMember(db, ledgerId, userId);
-      const expenseId = getExpenseIdParam(req);
-      const snapshot = loadExpenseSnapshot(db, ledgerId, expenseId);
-
-      const now = new Date();
-      db.transaction((tx) => {
-        tx.update(expenses)
-          .set({ deletedAt: now, updatedAt: now })
-          .where(eq(expenses.id, expenseId))
-          .run();
-        tx.insert(activityLog)
-          .values(
-            activityRowValues({
-              ledgerId,
-              actorId: userId,
-              entityType: 'expense',
-              entityId: expenseId,
-              action: 'deleted',
-              snapshot,
-              changes: null,
-            }),
-          )
-          .run();
-      });
-
-      res.json({ id: expenseId });
-    }),
-  );
-
-  router.get(
-    '/:ledgerId/expenses',
-    asyncHandler(async (req, res) => {
-      const userId = getUserId(req);
-      const ledgerId = getLedgerIdParam(req);
-      requireLedgerMember(db, ledgerId, userId);
-
-      const rows = db
-        .select({ expense: expenses, paidByName: users.name })
-        .from(expenses)
-        .innerJoin(users, eq(expenses.paidById, users.id))
-        .where(and(eq(expenses.ledgerId, ledgerId), isNull(expenses.deletedAt)))
-        .orderBy(desc(expenses.happenedOn), desc(expenses.createdAt))
-        .all();
-
-      const participants = db
-        .select({
-          expenseId: expenseParticipants.expenseId,
-          userId: expenseParticipants.userId,
-          position: expenseParticipants.position,
-          sharePaise: expenseParticipants.sharePaise,
+    const expenseId = newId();
+    const now = new Date();
+    const participants = snapshotParticipants(participantIds, shares);
+    const snapshot = buildExpenseSnapshot({
+      id: expenseId,
+      ledgerId,
+      paidById: input.paidById,
+      paidByName: getUserName(db, input.paidById),
+      amountPaise: input.amountPaise,
+      category: input.category,
+      note: input.note,
+      happenedOn: input.happenedOn,
+      participants,
+    });
+    db.transaction((tx) => {
+      tx.insert(expenses)
+        .values({
+          id: expenseId,
+          ledgerId,
+          paidById: input.paidById,
+          amountPaise: input.amountPaise,
+          category: input.category,
+          note: input.note,
+          happenedOn: input.happenedOn,
+          createdById: userId,
+          createdAt: now,
+          updatedAt: now,
         })
-        .from(expenseParticipants)
-        .innerJoin(expenses, eq(expenseParticipants.expenseId, expenses.id))
-        .where(and(eq(expenses.ledgerId, ledgerId), isNull(expenses.deletedAt)))
-        .orderBy(expenseParticipants.position)
-        .all();
-
-      const participantsByExpense = new Map<
-        string,
-        Array<{ userId: string; sharePaise: number }>
-      >();
-      for (const participant of participants) {
-        const list = participantsByExpense.get(participant.expenseId) ?? [];
-        list.push({ userId: participant.userId, sharePaise: participant.sharePaise });
-        participantsByExpense.set(participant.expenseId, list);
-      }
-
-      res.json({
-        expenses: rows.map(({ expense, paidByName }) => {
-          const participantList = participantsByExpense.get(expense.id) ?? [];
-          return {
-            ...expense,
-            paidByName,
-            participantIds: participantList.map((participant) => participant.userId),
-            participants: participantList,
-          };
-        }),
+        .run();
+      participants.forEach((participant, position) => {
+        tx.insert(expenseParticipants)
+          .values({
+            expenseId,
+            userId: participant.userId,
+            position,
+            sharePaise: participant.sharePaise,
+          })
+          .run();
       });
-    }),
-  );
+      tx.insert(activityLog)
+        .values(
+          activityRowValues({
+            ledgerId,
+            actorId: userId,
+            entityType: 'expense',
+            entityId: expenseId,
+            action: 'created',
+            snapshot,
+            changes: null,
+          }),
+        )
+        .run();
+    });
+
+    res.status(201).json({ id: expenseId });
+  });
+
+  router.put('/:ledgerId/expenses/:expenseId', async (req, res) => {
+    const userId = getUserId(req);
+    const ledgerId = getLedgerIdParam(req);
+    requireActiveMember(db, ledgerId, userId);
+    const expenseId = getExpenseIdParam(req);
+    const input = createExpenseSchema.parse(req.body);
+    const before = loadExpenseSnapshot(db, ledgerId, expenseId);
+    const { participantIds, shares } = resolveShares(input);
+    assertEditableMembers(
+      db,
+      ledgerId,
+      [input.paidById, ...participantIds],
+      [before.paidById, ...before.participants.map((participant) => participant.userId)],
+    );
+
+    const participants = snapshotParticipants(participantIds, shares);
+    const afterValues = {
+      paidById: input.paidById,
+      amountPaise: input.amountPaise,
+      category: input.category,
+      note: input.note,
+      happenedOn: input.happenedOn,
+      participants,
+    };
+    const changes = diffExpense(before, afterValues);
+    if (!changes) {
+      res.json({ id: expenseId });
+      return;
+    }
+
+    const now = new Date();
+    const snapshot = buildExpenseSnapshot({
+      id: expenseId,
+      ledgerId,
+      paidByName: getUserName(db, input.paidById),
+      ...afterValues,
+    });
+    db.transaction((tx) => {
+      tx.update(expenses)
+        .set({
+          paidById: input.paidById,
+          amountPaise: input.amountPaise,
+          category: input.category,
+          note: input.note,
+          happenedOn: input.happenedOn,
+          updatedAt: now,
+        })
+        .where(eq(expenses.id, expenseId))
+        .run();
+      tx.delete(expenseParticipants).where(eq(expenseParticipants.expenseId, expenseId)).run();
+      participants.forEach((participant, position) => {
+        tx.insert(expenseParticipants)
+          .values({
+            expenseId,
+            userId: participant.userId,
+            position,
+            sharePaise: participant.sharePaise,
+          })
+          .run();
+      });
+      tx.insert(activityLog)
+        .values(
+          activityRowValues({
+            ledgerId,
+            actorId: userId,
+            entityType: 'expense',
+            entityId: expenseId,
+            action: 'updated',
+            snapshot,
+            changes,
+          }),
+        )
+        .run();
+    });
+
+    res.json({ id: expenseId });
+  });
+
+  router.delete('/:ledgerId/expenses/:expenseId', async (req, res) => {
+    const userId = getUserId(req);
+    const ledgerId = getLedgerIdParam(req);
+    requireActiveMember(db, ledgerId, userId);
+    const expenseId = getExpenseIdParam(req);
+    const snapshot = loadExpenseSnapshot(db, ledgerId, expenseId);
+
+    const now = new Date();
+    db.transaction((tx) => {
+      tx.update(expenses)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(eq(expenses.id, expenseId))
+        .run();
+      tx.insert(activityLog)
+        .values(
+          activityRowValues({
+            ledgerId,
+            actorId: userId,
+            entityType: 'expense',
+            entityId: expenseId,
+            action: 'deleted',
+            snapshot,
+            changes: null,
+          }),
+        )
+        .run();
+    });
+
+    res.json({ id: expenseId });
+  });
+
+  router.get('/:ledgerId/expenses', async (req, res) => {
+    const userId = getUserId(req);
+    const ledgerId = getLedgerIdParam(req);
+    requireLedgerMember(db, ledgerId, userId);
+
+    const rows = db
+      .select({ expense: expenses, paidByName: users.name })
+      .from(expenses)
+      .innerJoin(users, eq(expenses.paidById, users.id))
+      .where(and(eq(expenses.ledgerId, ledgerId), isNull(expenses.deletedAt)))
+      .orderBy(desc(expenses.happenedOn), desc(expenses.createdAt))
+      .all();
+
+    const participants = db
+      .select({
+        expenseId: expenseParticipants.expenseId,
+        userId: expenseParticipants.userId,
+        position: expenseParticipants.position,
+        sharePaise: expenseParticipants.sharePaise,
+      })
+      .from(expenseParticipants)
+      .innerJoin(expenses, eq(expenseParticipants.expenseId, expenses.id))
+      .where(and(eq(expenses.ledgerId, ledgerId), isNull(expenses.deletedAt)))
+      .orderBy(expenseParticipants.position)
+      .all();
+
+    const participantsByExpense = new Map<string, Array<{ userId: string; sharePaise: number }>>();
+    for (const participant of participants) {
+      const list = participantsByExpense.get(participant.expenseId) ?? [];
+      list.push({ userId: participant.userId, sharePaise: participant.sharePaise });
+      participantsByExpense.set(participant.expenseId, list);
+    }
+
+    res.json({
+      expenses: rows.map(({ expense, paidByName }) => {
+        const participantList = participantsByExpense.get(expense.id) ?? [];
+        return {
+          ...expense,
+          paidByName,
+          participantIds: participantList.map((participant) => participant.userId),
+          participants: participantList,
+        };
+      }),
+    });
+  });
 
   return router;
 }
