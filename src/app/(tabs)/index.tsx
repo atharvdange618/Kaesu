@@ -3,11 +3,9 @@ import { Redirect, useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -17,11 +15,8 @@ import {
 import { Avatar } from '@/components/Avatar';
 import { ExpenseRow } from '@/components/ExpenseRow';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
-import { createApiClient, resolveApiBaseUrl, type CreatedInvite } from '@/lib/api';
 import { ledgerErrorMessage, useLedgerData } from '@/lib/ledger-data';
 import { formatPaise } from '@/lib/format';
-
-const apiBaseUrl = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, Platform.OS);
 
 const RECENT_LIMIT = 5;
 
@@ -58,7 +53,6 @@ function clerkDisplayName(user: ReturnType<typeof useUser>['user']): string {
 
 function HomeScreen() {
   const router = useRouter();
-  const { getToken } = useAuth();
   const { user } = useUser();
   const data = useLedgerData();
 
@@ -69,9 +63,6 @@ function HomeScreen() {
   const [drawerName, setDrawerName] = useState('');
   const [drawerCreating, setDrawerCreating] = useState(false);
   const [drawerError, setDrawerError] = useState<string | null>(null);
-  const [invite, setInvite] = useState<CreatedInvite | null>(null);
-  const [inviteBusy, setInviteBusy] = useState(false);
-  const [inviteError, setInviteError] = useState<string | null>(null);
 
   const refreshData = data.refresh;
   const firstFocus = useRef(true);
@@ -124,33 +115,6 @@ function HomeScreen() {
     } finally {
       setDrawerCreating(false);
     }
-  };
-
-  const handleCreateInvite = async (ledgerId: string): Promise<void> => {
-    setInviteError(null);
-    setInviteBusy(true);
-    try {
-      const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
-      const created = await client.createInvite(ledgerId);
-      setInvite(created);
-      setDrawerOpen(false);
-    } catch (error) {
-      console.error('Creating an invite failed', error);
-      setInviteError(ledgerErrorMessage(error));
-    } finally {
-      setInviteBusy(false);
-    }
-  };
-
-  const handleShareInvite = (): void => {
-    if (!invite) {
-      return;
-    }
-    void Share.share({ title: 'Join my Kaesu ledger', message: invite.url }).catch(
-      (error: unknown) => {
-        console.error('Share failed', error);
-      },
-    );
   };
 
   if (data.state.kind === 'loading') {
@@ -350,42 +314,6 @@ function HomeScreen() {
           </View>
         ) : null}
 
-        {invite ? (
-          <View style={styles.inviteCard}>
-            <Text style={styles.inviteHeading}>Invite link ready</Text>
-            <Text selectable style={styles.inviteUrl}>
-              {invite.url}
-            </Text>
-            <Text style={styles.mutedText}>Anyone with this link can join {ledger.name}.</Text>
-            <View style={styles.inviteActions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Share invite link"
-                onPress={handleShareInvite}
-                style={({ pressed }) => [
-                  styles.primaryButton,
-                  styles.inviteAction,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.primaryButtonText}>Share link</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Done with invite link"
-                onPress={() => setInvite(null)}
-                style={({ pressed }) => [
-                  styles.secondaryButton,
-                  styles.inviteAction,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.secondaryButtonText}>Done</Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : null}
-
         <View style={styles.section}>
           <Text style={styles.caption}>Settle up</Text>
           {balances.transfers.length === 0 ? (
@@ -496,8 +424,6 @@ function HomeScreen() {
                     accessibilityState={{ selected: isCurrent, checked: isCurrent }}
                     onPress={() => {
                       if (!isCurrent) {
-                        setInvite(null);
-                        setInviteError(null);
                         data.selectLedger(summary.id);
                       }
                       setDrawerOpen(false);
@@ -529,27 +455,21 @@ function HomeScreen() {
             </View>
             <Text style={styles.meta}>Tap a ledger to switch. Home reloads on it.</Text>
 
-            {inviteError ? (
-              <Text accessibilityRole="alert" style={[styles.errorText, styles.drawerInviteError]}>
-                {inviteError}
-              </Text>
-            ) : null}
             {myStatus === 'active' ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Invite to ${ledger.name}`}
-                disabled={inviteBusy}
-                onPress={() => void handleCreateInvite(ledger.id)}
+                onPress={() => {
+                  setDrawerOpen(false);
+                  router.push(`/invites?ledgerId=${encodeURIComponent(ledger.id)}` as Href);
+                }}
                 style={({ pressed }) => [
                   styles.drawerInviteRow,
                   styles.drawerInviteRowTop,
                   pressed && styles.pressed,
-                  inviteBusy && styles.busyButton,
                 ]}
               >
-                <Text style={styles.drawerInviteText}>
-                  {inviteBusy ? 'Creating link…' : `Invite to ${ledger.name}`}
-                </Text>
+                <Text style={styles.drawerInviteText}>Invite to {ledger.name}</Text>
                 <Text style={styles.chevron}>›</Text>
               </Pressable>
             ) : null}
@@ -752,46 +672,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
-  inviteCard: {
-    backgroundColor: colors.card,
-    borderColor: colors.border,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    gap: spacing.sm,
-    padding: spacing.md,
-  },
-  inviteHeading: {
-    color: colors.ink,
-    fontSize: fontSize.heading,
-    fontWeight: '600',
-  },
-  inviteUrl: {
-    color: colors.accent,
-    fontSize: fontSize.body,
-    fontWeight: '600',
-  },
-  inviteActions: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  inviteAction: {
-    flex: 1,
-  },
-  secondaryButton: {
-    alignItems: 'center',
-    backgroundColor: colors.card,
-    borderColor: colors.border,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    justifyContent: 'center',
-    minHeight: 48,
-    paddingHorizontal: spacing.md,
-  },
-  secondaryButtonText: {
-    color: colors.ink,
-    fontSize: fontSize.body,
-    fontWeight: '700',
-  },
   input: {
     backgroundColor: colors.card,
     borderColor: colors.border,
@@ -967,9 +847,6 @@ const styles = StyleSheet.create({
   },
   drawerInviteRowTop: {
     marginTop: spacing.md,
-  },
-  drawerInviteError: {
-    marginTop: spacing.sm,
   },
   pressed: {
     opacity: 0.85,
