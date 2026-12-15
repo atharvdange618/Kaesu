@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 
 import { Avatar } from '@/components/Avatar';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { createApiClient, resolveApiBaseUrl } from '@/lib/api';
 import { ledgerErrorMessage, useLedgerData } from '@/lib/ledger-data';
@@ -38,6 +39,7 @@ export default function ProfileScreen() {
 
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
 
   if (!isLoaded) {
     return (
@@ -152,10 +154,16 @@ export default function ProfileScreen() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>Profile</Text>
 
-        <View style={styles.identity}>
-          <Avatar name={displayName} size={64} tint="me" />
-          <Text style={styles.identityName}>{displayName}</Text>
-          <Text style={styles.meta}>{email}</Text>
+        <View style={styles.card}>
+          <View style={styles.identity}>
+            <Avatar name={displayName} size={56} tint="me" />
+            <View style={styles.grow}>
+              <Text style={styles.identityName}>{displayName}</Text>
+              <Text ellipsizeMode="middle" numberOfLines={1} style={styles.meta}>
+                {email}
+              </Text>
+            </View>
+          </View>
         </View>
 
         {data.state.kind === 'error' ? (
@@ -175,8 +183,9 @@ export default function ProfileScreen() {
           </View>
         ) : null}
 
-        <View style={styles.rows}>
-          <View style={styles.row}>
+        <Text style={[styles.caption, styles.sectionLabel]}>Personal details</Text>
+        <View style={[styles.card, styles.sectionCard]}>
+          <View style={[styles.row, styles.firstRow]}>
             <View style={styles.grow}>
               <Text style={styles.caption}>Full name</Text>
               {editingName ? (
@@ -207,9 +216,9 @@ export default function ProfileScreen() {
                   disabled={nameBusy}
                   hitSlop={8}
                   onPress={() => void handleSaveName()}
-                  style={styles.rowActionButton}
+                  style={[styles.rowActionButton, styles.saveButton]}
                 >
-                  <Text style={styles.rowActionText}>{nameBusy ? 'Saving…' : 'Save'}</Text>
+                  <Text style={styles.saveButtonText}>{nameBusy ? 'Saving…' : 'Save'}</Text>
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
@@ -235,7 +244,7 @@ export default function ProfileScreen() {
             )}
           </View>
 
-          <View style={styles.row}>
+          <View style={[styles.row, styles.lastRow]}>
             <View style={styles.grow}>
               <Text style={styles.caption}>UPI ID</Text>
               {editingUpi ? (
@@ -268,9 +277,9 @@ export default function ProfileScreen() {
                   disabled={upiBusy}
                   hitSlop={8}
                   onPress={() => void handleSaveUpi()}
-                  style={styles.rowActionButton}
+                  style={[styles.rowActionButton, styles.saveButton]}
                 >
-                  <Text style={styles.rowActionText}>{upiBusy ? 'Saving…' : 'Save'}</Text>
+                  <Text style={styles.saveButtonText}>{upiBusy ? 'Saving…' : 'Save'}</Text>
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
@@ -295,8 +304,10 @@ export default function ProfileScreen() {
               </Pressable>
             )}
           </View>
-
-          <View style={styles.row}>
+        </View>
+        <Text style={[styles.caption, styles.sectionLabel]}>Account</Text>
+        <View style={[styles.card, styles.sectionCard]}>
+          <View style={[styles.row, styles.firstRow]}>
             <View style={styles.grow}>
               <Text style={styles.caption}>Ledgers joined</Text>
               <Text style={styles.rowValue}>{ledgersValue}</Text>
@@ -304,7 +315,7 @@ export default function ProfileScreen() {
             </View>
           </View>
 
-          <View style={styles.row}>
+          <View style={[styles.row, styles.lastRow]}>
             <View style={styles.grow}>
               <Text style={styles.caption}>Email</Text>
               <Text style={styles.rowValue}>{email}</Text>
@@ -324,7 +335,7 @@ export default function ProfileScreen() {
           accessibilityRole="button"
           accessibilityLabel="Sign out"
           disabled={signingOut}
-          onPress={() => void handleSignOut()}
+          onPress={() => setConfirmSignOutOpen(true)}
           style={({ pressed }) => [
             styles.signOutButton,
             pressed && styles.pressed,
@@ -334,6 +345,20 @@ export default function ProfileScreen() {
           <Text style={styles.signOutButtonText}>{signingOut ? 'Signing out…' : 'Sign out'}</Text>
         </Pressable>
       </View>
+
+      <ConfirmDialog
+        cancelLabel="Cancel"
+        confirmLabel="Sign out"
+        destructive
+        message="You will need to sign in again to use Kaesu on this device."
+        onCancel={() => setConfirmSignOutOpen(false)}
+        onConfirm={() => {
+          setConfirmSignOutOpen(false);
+          void handleSignOut();
+        }}
+        title="Sign out?"
+        visible={confirmSignOutOpen}
+      />
     </View>
   );
 }
@@ -355,22 +380,22 @@ const styles = StyleSheet.create({
   },
   title: {
     color: colors.ink,
-    fontSize: 19,
+    fontSize: fontSize.title,
     fontWeight: '700',
   },
   identity: {
     alignItems: 'center',
-    marginTop: spacing.lg,
+    flexDirection: 'row',
+    gap: spacing.md,
   },
   identityName: {
     color: colors.ink,
-    fontSize: 19,
+    fontSize: fontSize.heading,
     fontWeight: '700',
-    marginTop: spacing.sm + 2,
   },
   meta: {
     color: colors.inkMuted,
-    fontSize: 12,
+    fontSize: fontSize.caption,
     lineHeight: 17,
     marginTop: 2,
   },
@@ -378,8 +403,11 @@ const styles = StyleSheet.create({
     color: colors.inkMuted,
     fontSize: fontSize.body,
   },
-  rows: {
+  sectionLabel: {
     marginTop: spacing.lg,
+  },
+  sectionCard: {
+    marginTop: spacing.sm,
   },
   row: {
     alignItems: 'flex-start',
@@ -387,7 +415,14 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     flexDirection: 'row',
     gap: spacing.sm,
-    paddingVertical: spacing.sm + 2,
+    paddingVertical: spacing.md,
+  },
+  firstRow: {
+    borderTopWidth: 0,
+    paddingTop: 0,
+  },
+  lastRow: {
+    paddingBottom: 0,
   },
   grow: {
     flex: 1,
@@ -411,10 +446,20 @@ const styles = StyleSheet.create({
   },
   rowActionButton: {
     alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius.pill,
     justifyContent: 'center',
     minHeight: 44,
     minWidth: 44,
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: spacing.md,
+  },
+  saveButton: {
+    backgroundColor: colors.accent,
+  },
+  saveButtonText: {
+    color: colors.card,
+    fontSize: 13,
+    fontWeight: '700',
   },
   rowActionText: {
     color: colors.accent,
@@ -427,7 +472,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   input: {
-    backgroundColor: colors.card,
+    backgroundColor: colors.background,
     borderColor: colors.border,
     borderRadius: radius.card,
     borderWidth: 1,
@@ -477,8 +522,6 @@ const styles = StyleSheet.create({
   footBar: {
     backgroundColor: colors.background,
     padding: spacing.md,
-    // Lifts the button clear of the strip the dev LogBox banner blocks.
-    paddingBottom: spacing.xl * 5,
   },
   signOutError: {
     marginBottom: spacing.sm,
@@ -486,16 +529,14 @@ const styles = StyleSheet.create({
   },
   signOutButton: {
     alignItems: 'center',
-    backgroundColor: 'transparent',
-    borderColor: colors.youOwe,
+    backgroundColor: colors.danger,
     borderRadius: radius.card,
-    borderWidth: 1,
     justifyContent: 'center',
     minHeight: 48,
     paddingHorizontal: spacing.md,
   },
   signOutButtonText: {
-    color: colors.youOwe,
+    color: colors.card,
     fontSize: fontSize.body,
     fontWeight: '700',
   },
