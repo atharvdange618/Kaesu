@@ -23,6 +23,7 @@ import {
   parseAmountToPaise,
   toDateString,
 } from '@/lib/format';
+import { goHome } from '@/lib/navigation';
 import { buildUpiPayUrl } from '@/lib/upi';
 
 const apiBaseUrl = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, Platform.OS);
@@ -238,7 +239,7 @@ function SettlementForm({
         note: note.trim(),
         ...(trimmedUtr ? { utr: trimmedUtr } : {}),
       });
-      router.replace('/');
+      goHome(router);
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 401) {
         setErrorMessage('Your session has expired. Sign out and sign in again.');
@@ -263,7 +264,7 @@ function SettlementForm({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back to your ledger"
-          onPress={() => router.replace('/')}
+          onPress={() => goHome(router)}
           style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
         >
           <Text style={styles.primaryButtonText}>Back to your ledger</Text>
@@ -320,7 +321,7 @@ function SettlementForm({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back to your ledger"
-          onPress={() => router.replace('/')}
+          onPress={() => goHome(router)}
           style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
         >
           <Text style={styles.primaryButtonText}>Back to your ledger</Text>
@@ -532,7 +533,7 @@ function SettlementForm({
         accessibilityLabel="Cancel and go back"
         disabled={submitting}
         hitSlop={8}
-        onPress={() => router.replace('/')}
+        onPress={() => goHome(router)}
         style={styles.linkButton}
       >
         <Text style={styles.linkText}>Cancel</Text>

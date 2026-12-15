@@ -13,6 +13,7 @@ import {
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { ApiClientError, createApiClient, resolveApiBaseUrl } from '@/lib/api';
+import { goHome } from '@/lib/navigation';
 
 const apiBaseUrl = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, Platform.OS);
 
@@ -54,7 +55,7 @@ export default function JoinLedger() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Back to your ledger"
-            onPress={() => router.replace('/')}
+            onPress={() => goHome(router)}
             style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
           >
             <Text style={styles.primaryButtonText}>Back to your ledger</Text>
@@ -99,7 +100,7 @@ export default function JoinLedger() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Go to your ledger"
-            onPress={() => router.replace('/')}
+            onPress={() => goHome(router)}
             style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
           >
             <Text style={styles.primaryButtonText}>Go to your ledger</Text>
@@ -139,7 +140,7 @@ export default function JoinLedger() {
             accessibilityLabel="Not now"
             disabled={joining}
             hitSlop={8}
-            onPress={() => router.replace('/')}
+            onPress={() => goHome(router)}
             style={styles.linkButton}
           >
             <Text style={styles.linkText}>Not now</Text>

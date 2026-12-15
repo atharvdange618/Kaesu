@@ -59,6 +59,36 @@ export function formatDateLabel(dateString: string): string {
   return dayFormatter.format(new Date(Number(year), Number(month) - 1, Number(day)));
 }
 
+const dayMonthFormatter = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+});
+
+const monthFormatter = new Intl.DateTimeFormat('en-IN', {
+  month: 'long',
+});
+
+function parseDateString(dateString: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateString);
+  if (!match) {
+    return null;
+  }
+  const [, year, month, day] = match;
+  return new Date(Number(year), Number(month) - 1, Number(day));
+}
+
+/** YYYY-MM-DD to a label like "5 Dec" with no year, for timeline rows. */
+export function formatDayMonth(dateString: string): string {
+  const date = parseDateString(dateString);
+  return date ? dayMonthFormatter.format(date) : dateString;
+}
+
+/** YYYY-MM-DD to the full month name like "December", for period summaries. */
+export function formatMonthName(dateString: string): string {
+  const date = parseDateString(dateString);
+  return date ? monthFormatter.format(date) : dateString;
+}
+
 /** Integer paise to an INR label. Whole rupees show no paise; leftover paise stay visible. */
 export function formatPaise(amountPaise: number): string {
   const rupees = Math.abs(amountPaise) / 100;

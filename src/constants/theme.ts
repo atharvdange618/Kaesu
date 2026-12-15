@@ -15,6 +15,9 @@ export const colors = {
   owedToYou: '#3F6128',
   youOwe: '#B34A36',
   border: '#5B7F4333',
+  avatarOtherBg: '#FBEED3',
+  avatarOtherInk: '#8A6414',
+  tagInkOnButter: '#5C470F',
 } as const;
 
 export const spacing = {

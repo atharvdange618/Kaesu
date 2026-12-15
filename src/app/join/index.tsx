@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
+import { goHome } from '@/lib/navigation';
 
 export default function JoinWithCode() {
   const router = useRouter();
@@ -83,7 +84,7 @@ export default function JoinWithCode() {
           accessibilityRole="button"
           accessibilityLabel="Back to your ledger"
           hitSlop={8}
-          onPress={() => router.replace('/')}
+          onPress={() => goHome(router)}
           style={styles.linkButton}
         >
           <Text style={styles.linkText}>Back to your ledger</Text>

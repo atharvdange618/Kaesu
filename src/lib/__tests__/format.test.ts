@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   formatDateLabel,
+  formatDayMonth,
+  formatMonthName,
   formatPaise,
   paiseToRupeeText,
   parseAmountToPaise,
@@ -70,5 +72,17 @@ describe('date helpers', () => {
   it('labels a stored date without shifting the day', () => {
     expect(formatDateLabel('2026-12-05')).toBe('5 Dec 2026');
     expect(formatDateLabel('not-a-date')).toBe('not-a-date');
+  });
+
+  it('labels a day and month with no year', () => {
+    expect(formatDayMonth('2026-12-05')).toBe('5 Dec');
+    expect(formatDayMonth('2026-01-14')).toBe('14 Jan');
+    expect(formatDayMonth('not-a-date')).toBe('not-a-date');
+  });
+
+  it('names the month in full', () => {
+    expect(formatMonthName('2026-12-05')).toBe('December');
+    expect(formatMonthName('2026-06-05')).toBe('June');
+    expect(formatMonthName('not-a-date')).toBe('not-a-date');
   });
 });

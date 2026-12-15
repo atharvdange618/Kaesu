@@ -1,6 +1,6 @@
 import { isClerkAPIResponseError, useAuth, useSignIn, useSignUp, useSSO } from '@clerk/expo';
 import { Redirect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
+import { goHome } from '@/lib/navigation';
 
 type Step = 'email' | 'code';
 type CodeMode = 'sign-in' | 'sign-up';
@@ -38,7 +39,7 @@ export default function SignIn() {
       redirect.startsWith('/expenses/new') ||
       redirect.startsWith('/settlements/new'))
       ? redirect
-      : '/';
+      : '/(tabs)/index';
   const { isLoaded, isSignedIn } = useAuth();
   const { startSSOFlow } = useSSO();
   const { signIn, fetchStatus: signInStatus } = useSignIn();
@@ -53,7 +54,24 @@ export default function SignIn() {
 
   const busy = googleBusy || signInStatus === 'fetching' || signUpStatus === 'fetching';
 
+  // A Redirect to the tab index does not match from this stack screen, so
+  // signed-in users heading home pop back to the tab shell instead.
+  useEffect(() => {
+    if (isLoaded && isSignedIn && afterAuthPath.startsWith('/(tabs)')) {
+      goHome(router);
+    }
+  }, [isLoaded, isSignedIn, afterAuthPath, router]);
+
   if (!isLoaded) {
+    return (
+      <View style={[styles.screen, styles.centered]}>
+        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
+        <Text style={styles.muted}>Loading Kaesu…</Text>
+      </View>
+    );
+  }
+
+  if (isSignedIn && afterAuthPath.startsWith('/(tabs)')) {
     return (
       <View style={[styles.screen, styles.centered]}>
         <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
@@ -70,6 +88,8 @@ export default function SignIn() {
     const url = decorateUrl(afterAuthPath);
     if (url.startsWith('http')) {
       window.location.href = url;
+    } else if (url.startsWith('/(tabs)')) {
+      goHome(router);
     } else {
       router.replace(url as Href);
     }
@@ -87,7 +107,7 @@ export default function SignIn() {
       } = await startSSOFlow({ strategy: 'oauth_google' });
       if (createdSessionId && setActive) {
         await setActive({ session: createdSessionId });
-        router.replace('/');
+        goHome(router);
       } else if (ssoSignIn?.status === 'needs_second_factor') {
         setErrorMessage('Google sign-in needs a second verification step. Use email code below.');
       } else if (ssoSignUp?.status === 'missing_requirements') {

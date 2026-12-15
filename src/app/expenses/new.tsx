@@ -24,6 +24,7 @@ import {
   toDateString,
 } from '@/lib/format';
 import { splitExpenseShares } from '@/lib/ledger';
+import { goHome } from '@/lib/navigation';
 
 const apiBaseUrl = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, Platform.OS);
 
@@ -209,7 +210,7 @@ function ExpenseForm({
         note: note.trim(),
         happenedOn: toDateString(happenedOn),
       });
-      router.replace('/');
+      goHome(router);
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 401) {
         setErrorMessage('Your session has expired. Sign out and sign in again.');
@@ -232,7 +233,7 @@ function ExpenseForm({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back to your ledger"
-          onPress={() => router.replace('/')}
+          onPress={() => goHome(router)}
           style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
         >
           <Text style={styles.primaryButtonText}>Back to your ledger</Text>
@@ -285,7 +286,7 @@ function ExpenseForm({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back to your ledger"
-          onPress={() => router.replace('/')}
+          onPress={() => goHome(router)}
           style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
         >
           <Text style={styles.primaryButtonText}>Back to your ledger</Text>

@@ -6,6 +6,7 @@ import { KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors } from '@/constants/theme';
+import { LedgerDataProvider } from '@/lib/ledger-data';
 
 const envPublishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
 
@@ -25,12 +26,14 @@ export default function RootLayout() {
             behavior={Platform.OS === 'android' ? 'height' : 'padding'}
           >
             <StatusBar style="dark" />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: colors.background },
-              }}
-            />
+            <LedgerDataProvider>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: colors.background },
+                }}
+              />
+            </LedgerDataProvider>
           </KeyboardAvoidingView>
         </SafeAreaView>
       </SafeAreaProvider>
