@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { ApiClientError, createApiClient, resolveApiBaseUrl, type LedgerMember } from '@/lib/api';
 import { EXPENSE_CATEGORY_KEYS, labelOfCategory, type ExpenseCategoryKey } from '@/lib/categories';
@@ -28,10 +29,23 @@ import { goHome } from '@/lib/navigation';
 
 const apiBaseUrl = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, Platform.OS);
 
+function parseLocalDate(dateString: string): Date {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateString);
+  if (!match) {
+    return new Date();
+  }
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}
+
 export default function NewExpense() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
-  const params = useLocalSearchParams<{ ledgerId?: string | string[] }>();
+  const params = useLocalSearchParams<{
+    ledgerId?: string | string[];
+    expenseId?: string | string[];
+  }>();
   const ledgerId = (Array.isArray(params.ledgerId) ? params.ledgerId[0] : params.ledgerId) ?? '';
+  const expenseId =
+    (Array.isArray(params.expenseId) ? params.expenseId[0] : params.expenseId) ?? '';
 
   if (!isLoaded) {
     return (
@@ -43,24 +57,29 @@ export default function NewExpense() {
   }
 
   if (!isSignedIn) {
+    const redirect = expenseId
+      ? `/expenses/new?ledgerId=${ledgerId}&expenseId=${expenseId}`
+      : `/expenses/new?ledgerId=${ledgerId}`;
     return (
       <Redirect
         href={{
           pathname: '/sign-in',
-          params: { redirect: `/expenses/new?ledgerId=${ledgerId}` },
+          params: { redirect },
         }}
       />
     );
   }
 
-  return <ExpenseForm ledgerId={ledgerId} getToken={getToken} />;
+  return <ExpenseForm ledgerId={ledgerId} expenseId={expenseId} getToken={getToken} />;
 }
 
 function ExpenseForm({
   ledgerId,
+  expenseId,
   getToken,
 }: {
   ledgerId: string;
+  expenseId: string;
   getToken: () => Promise<string | null>;
 }) {
   const router = useRouter();
@@ -85,6 +104,8 @@ function ExpenseForm({
   const [note, setNote] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -95,23 +116,56 @@ function ExpenseForm({
       const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
       const detail = await client.getLedger(ledgerId);
       const active = detail.members.filter((member) => member.status === 'active');
+      const existing = expenseId
+        ? (await client.getExpenses(ledgerId)).find((expense) => expense.id === expenseId)
+        : undefined;
       if (cancelled) {
         return;
       }
-      setLedgerName(detail.ledger.name);
-      setMembers(active);
-      setPaidById((previous) => {
-        if (previous && active.some((member) => member.userId === previous)) {
-          return previous;
-        }
-        const mine = active.find((member) => member.userId === currentUserId);
-        return mine?.userId ?? active[0]?.userId ?? '';
-      });
-      setParticipantIds((previous) =>
-        previous.length > 0
-          ? previous.filter((id) => active.some((member) => member.userId === id))
-          : active.map((member) => member.userId),
+      if (expenseId && !existing) {
+        setLoadState('error');
+        setLoadError('That expense could not be found. It may have been deleted.');
+        return;
+      }
+      // Former members already on this expense stay listed so they can stay on it.
+      const involvedIds = existing ? [existing.paidById, ...existing.participantIds] : [];
+      const visible = detail.members.filter(
+        (member) => member.status === 'active' || involvedIds.includes(member.userId),
       );
+      setLedgerName(detail.ledger.name);
+      setMembers(visible);
+      if (existing) {
+        setAmountText(paiseToRupeeText(existing.amountPaise));
+        setPaidById(existing.paidById);
+        setParticipantIds(existing.participantIds);
+        setSplitMode('exact');
+        setShareTexts(
+          existing.participants.reduce<Record<string, string>>((next, participant) => {
+            next[participant.userId] = paiseToRupeeText(participant.sharePaise);
+            return next;
+          }, {}),
+        );
+        setCategory(
+          (EXPENSE_CATEGORY_KEYS as readonly string[]).includes(existing.category)
+            ? (existing.category as ExpenseCategoryKey)
+            : 'other',
+        );
+        setHappenedOn(parseLocalDate(existing.happenedOn));
+        setNote(existing.note);
+      } else {
+        setPaidById((previous) => {
+          if (previous && active.some((member) => member.userId === previous)) {
+            return previous;
+          }
+          const mine = active.find((member) => member.userId === currentUserId);
+          return mine?.userId ?? active[0]?.userId ?? '';
+        });
+        setParticipantIds((previous) =>
+          previous.length > 0
+            ? previous.filter((id) => active.some((member) => member.userId === id))
+            : active.map((member) => member.userId),
+        );
+      }
       setLoadState('ready');
     };
     void load().catch((error: unknown) => {
@@ -129,7 +183,7 @@ function ExpenseForm({
     return () => {
       cancelled = true;
     };
-  }, [getToken, ledgerId, attempt, currentUserId]);
+  }, [getToken, ledgerId, expenseId, attempt, currentUserId]);
 
   const toggleParticipant = (userId: string): void => {
     setParticipantIds((previous) =>
@@ -202,14 +256,19 @@ function ExpenseForm({
     setSubmitting(true);
     try {
       const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
-      await client.createExpense(ledgerId, {
+      const input = {
         paidById,
         ...(exactParticipants ? { participants: exactParticipants } : { participantIds }),
         amountPaise,
         category,
         note: note.trim(),
         happenedOn: toDateString(happenedOn),
-      });
+      };
+      if (expenseId) {
+        await client.updateExpense(ledgerId, expenseId, input);
+      } else {
+        await client.createExpense(ledgerId, input);
+      }
       goHome(router);
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 401) {
@@ -220,6 +279,30 @@ function ExpenseForm({
         setErrorMessage('Something went wrong while saving. Try again.');
       }
       setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (): Promise<void> => {
+    if (!expenseId) {
+      return;
+    }
+    setErrorMessage(null);
+    setDeleting(true);
+    try {
+      const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
+      await client.deleteExpense(ledgerId, expenseId);
+      setConfirmDeleteOpen(false);
+      goHome(router);
+    } catch (error) {
+      if (error instanceof ApiClientError && error.status === 401) {
+        setErrorMessage('Your session has expired. Sign out and sign in again.');
+      } else if (error instanceof ApiClientError) {
+        setErrorMessage(error.message);
+      } else {
+        setErrorMessage('Something went wrong while deleting. Try again.');
+      }
+      setConfirmDeleteOpen(false);
+      setDeleting(false);
     }
   };
 
@@ -303,7 +386,7 @@ function ExpenseForm({
   const remainingPaise =
     amountPaise !== null && amountPaise > 0 ? amountPaise - assignedPaise : null;
   const nameSuffix = (member: LedgerMember): string =>
-    member.userId === currentUserId ? ' (You)' : '';
+    member.userId === currentUserId ? ' (You)' : member.status === 'former' ? ' (former)' : '';
 
   return (
     <ScrollView
@@ -313,7 +396,9 @@ function ExpenseForm({
     >
       <View style={styles.header}>
         <Text style={styles.title}>Kaesu</Text>
-        <Text style={styles.subtitle}>Add an expense to {ledgerName}</Text>
+        <Text style={styles.subtitle}>
+          {expenseId ? `Edit expense in ${ledgerName}` : `Add an expense to ${ledgerName}`}
+        </Text>
       </View>
 
       <View style={styles.section}>
@@ -539,8 +624,8 @@ function ExpenseForm({
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Save expense"
-        disabled={submitting}
+        accessibilityLabel={expenseId ? 'Save changes' : 'Save expense'}
+        disabled={submitting || deleting}
         onPress={() => void handleSubmit()}
         style={({ pressed }) => [
           styles.primaryButton,
@@ -548,8 +633,39 @@ function ExpenseForm({
           submitting && styles.busyButton,
         ]}
       >
-        <Text style={styles.primaryButtonText}>{submitting ? 'Saving…' : 'Save expense'}</Text>
+        <Text style={styles.primaryButtonText}>
+          {submitting ? 'Saving…' : expenseId ? 'Save changes' : 'Save expense'}
+        </Text>
       </Pressable>
+
+      {expenseId ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Delete expense"
+          disabled={submitting || deleting}
+          onPress={() => setConfirmDeleteOpen(true)}
+          style={({ pressed }) => [
+            styles.deleteButton,
+            pressed && styles.pressed,
+            deleting && styles.busyButton,
+          ]}
+        >
+          <Text style={styles.deleteButtonText}>{deleting ? 'Deleting…' : 'Delete expense'}</Text>
+        </Pressable>
+      ) : null}
+
+      <ConfirmDialog
+        cancelLabel="Cancel"
+        confirmLabel="Delete"
+        destructive
+        message="It leaves balances right away. The activity feed keeps a full copy of what was removed."
+        onCancel={() => setConfirmDeleteOpen(false)}
+        onConfirm={() => void handleDelete()}
+        title="Delete this expense?"
+        visible={confirmDeleteOpen}
+        confirmBusy={deleting}
+        busyLabel="Deleting…"
+      />
     </ScrollView>
   );
 }
@@ -807,6 +923,20 @@ const styles = StyleSheet.create({
   },
   primaryButtonText: {
     color: colors.card,
+    fontSize: fontSize.body,
+    fontWeight: '700',
+  },
+  deleteButton: {
+    alignItems: 'center',
+    borderColor: colors.danger,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+  },
+  deleteButtonText: {
+    color: colors.danger,
     fontSize: fontSize.body,
     fontWeight: '700',
   },

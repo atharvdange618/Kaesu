@@ -376,6 +376,14 @@ function HomeScreen() {
                   payerLabel={payerLabelOf(expense.paidById, expense.paidByName)}
                   sharingLabel={sharingLabel(expense.participantIds.length)}
                   variant="dated"
+                  onPress={
+                    myStatus === 'active'
+                      ? () =>
+                          router.push(
+                            `/expenses/new?ledgerId=${encodeURIComponent(ledger.id)}&expenseId=${encodeURIComponent(expense.id)}` as Href,
+                          )
+                      : undefined
+                  }
                 />
               ))
           )}

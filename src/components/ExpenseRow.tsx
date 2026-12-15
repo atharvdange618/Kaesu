@@ -1,5 +1,5 @@
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import type { Expense } from '@/lib/api';
@@ -30,20 +30,22 @@ export function ExpenseRow({
   sharingLabel,
   variant,
   ledgerTag,
+  onPress,
 }: {
   expense: Expense;
   payerLabel: string;
   sharingLabel: string;
   variant: 'dated' | 'activity';
   ledgerTag?: LedgerTag;
+  onPress?: () => void;
 }) {
   const note = expense.note.trim() ? expense.note : labelOfCategory(expense.category);
   const dayMonth = formatDayMonth(expense.happenedOn);
   const [day, month] = splitDayMonth(dayMonth);
+  const iconName = categoryIcons[expense.category] ?? categoryIcons.other ?? 'tag';
 
-  if (variant === 'activity') {
-    const iconName = categoryIcons[expense.category] ?? categoryIcons.other ?? 'tag';
-    return (
+  const content =
+    variant === 'activity' ? (
       <View style={styles.row}>
         <View style={styles.iconBox}>
           <SymbolView name={iconName} size={19} tintColor={colors.tagInkOnButter} />
@@ -77,25 +79,37 @@ export function ExpenseRow({
         </View>
         <Text style={styles.amount}>{formatPaise(expense.amountPaise)}</Text>
       </View>
+    ) : (
+      <View style={styles.row}>
+        <View style={styles.dateBox}>
+          <Text style={styles.dateDay}>{day}</Text>
+          <Text style={styles.dateMonth}>{month}</Text>
+        </View>
+        <View style={styles.grow}>
+          <Text numberOfLines={1} style={styles.note}>
+            {note}
+          </Text>
+          <Text style={styles.meta}>
+            Paid by {payerLabel} · {sharingLabel}
+          </Text>
+        </View>
+        <Text style={styles.amount}>{formatPaise(expense.amountPaise)}</Text>
+      </View>
     );
+
+  if (!onPress) {
+    return content;
   }
 
   return (
-    <View style={styles.row}>
-      <View style={styles.dateBox}>
-        <Text style={styles.dateDay}>{day}</Text>
-        <Text style={styles.dateMonth}>{month}</Text>
-      </View>
-      <View style={styles.grow}>
-        <Text numberOfLines={1} style={styles.note}>
-          {note}
-        </Text>
-        <Text style={styles.meta}>
-          Paid by {payerLabel} · {sharingLabel}
-        </Text>
-      </View>
-      <Text style={styles.amount}>{formatPaise(expense.amountPaise)}</Text>
-    </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Edit ${note}`}
+      onPress={onPress}
+      style={({ pressed }) => [pressed && styles.pressedRow]}
+    >
+      {content}
+    </Pressable>
   );
 }
 
@@ -112,6 +126,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.md,
     paddingVertical: spacing.sm + 2,
+  },
+  pressedRow: {
+    opacity: 0.85,
   },
   grow: {
     flex: 1,
