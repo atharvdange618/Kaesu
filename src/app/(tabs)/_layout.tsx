@@ -1,9 +1,11 @@
 import { Tabs } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors } from '@/constants/theme';
+import { colors, spacing } from '@/constants/theme';
 
 export default function TabsLayout() {
+  const insets = useSafeAreaInsets();
   return (
     <Tabs
       screenOptions={{
@@ -13,6 +15,11 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: colors.card,
           borderTopColor: colors.border,
+          // The root layout no longer pads the bottom edge, so the bar
+          // takes the inset itself and sits flush with the screen bottom.
+          height: 60 + insets.bottom,
+          paddingBottom: insets.bottom,
+          paddingTop: spacing.xs,
         },
       }}
     >

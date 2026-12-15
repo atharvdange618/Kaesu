@@ -20,7 +20,7 @@ export default function RootLayout() {
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
       <SafeAreaProvider>
-        <SafeAreaView style={[styles.root, styles.safeArea]}>
+        <SafeAreaView edges={['top', 'left', 'right']} style={[styles.root, styles.safeArea]}>
           <KeyboardAvoidingView
             style={styles.root}
             behavior={Platform.OS === 'android' ? 'height' : 'padding'}
