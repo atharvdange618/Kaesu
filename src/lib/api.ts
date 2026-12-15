@@ -86,8 +86,20 @@ export interface Expense {
 }
 
 export interface CreatedInvite {
+  id: string;
   code: string;
   url: string;
+  expiresAt: string;
+}
+
+export interface LedgerInvite {
+  id: string;
+  code: string;
+  url: string;
+  createdById: string;
+  createdByName: string;
+  createdAt: string;
+  expiresAt: string | null;
 }
 
 export interface JoinedLedger {
@@ -125,6 +137,8 @@ export interface KaesuApi {
   getBalances(ledgerId: string): Promise<LedgerBalances>;
   getExpenses(ledgerId: string): Promise<Expense[]>;
   createInvite(ledgerId: string): Promise<CreatedInvite>;
+  listInvites(ledgerId: string): Promise<LedgerInvite[]>;
+  revokeInvite(ledgerId: string, inviteId: string): Promise<{ id: string }>;
   acceptInvite(code: string): Promise<JoinedLedger>;
   createExpense(ledgerId: string, input: CreateExpenseInput): Promise<{ id: string }>;
   createSettlement(ledgerId: string, input: CreateSettlementInput): Promise<{ id: string }>;
@@ -422,9 +436,34 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
       });
       const record = body as Record<string, unknown>;
       return {
+        id: stringField(record, 'id', 201),
         code: stringField(record, 'code', 201),
         url: stringField(record, 'url', 201),
+        expiresAt: stringField(record, 'expiresAt', 201),
       };
+    },
+
+    async listInvites(ledgerId: string): Promise<LedgerInvite[]> {
+      const body = await request(`/ledgers/${encodeURIComponent(ledgerId)}/invites`);
+      const record = body as Record<string, unknown>;
+      return recordsOf(arrayField(record, 'invites', 200), 200).map((invite) => ({
+        id: stringField(invite, 'id', 200),
+        code: stringField(invite, 'code', 200),
+        url: stringField(invite, 'url', 200),
+        createdById: stringField(invite, 'createdById', 200),
+        createdByName: stringField(invite, 'createdByName', 200),
+        createdAt: stringField(invite, 'createdAt', 200),
+        expiresAt: nullableStringField(invite, 'expiresAt', 200),
+      }));
+    },
+
+    async revokeInvite(ledgerId: string, inviteId: string): Promise<{ id: string }> {
+      const body = await request(
+        `/ledgers/${encodeURIComponent(ledgerId)}/invites/${encodeURIComponent(inviteId)}/revoke`,
+        { method: 'POST' },
+      );
+      const record = body as Record<string, unknown>;
+      return { id: stringField(record, 'id', 200) };
     },
 
     async acceptInvite(code: string): Promise<JoinedLedger> {

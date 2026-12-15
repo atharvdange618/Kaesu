@@ -185,14 +185,89 @@ describe('api client', () => {
   it('creates an invite and returns the join link', async () => {
     const { client, calls } = makeClient(() =>
       Promise.resolve(
-        jsonResponse(201, { code: 'invite-code-123', url: 'kaesu://join/invite-code-123' }),
+        jsonResponse(201, {
+          id: 'inv-1',
+          code: 'invite-code-123',
+          url: 'kaesu://join/invite-code-123',
+          expiresAt: '2026-12-22T10:00:00.000Z',
+        }),
       ),
     );
 
     const invite = await client.createInvite('ledger 1');
 
-    expect(invite).toEqual({ code: 'invite-code-123', url: 'kaesu://join/invite-code-123' });
+    expect(invite).toEqual({
+      id: 'inv-1',
+      code: 'invite-code-123',
+      url: 'kaesu://join/invite-code-123',
+      expiresAt: '2026-12-22T10:00:00.000Z',
+    });
     expect(calls[0]?.url).toBe('http://api.test/ledgers/ledger%201/invites');
+    expect(calls[0]?.init?.method).toBe('POST');
+  });
+
+  it('lists invites with creator, dates, and reusable links', async () => {
+    const { client, calls } = makeClient(() =>
+      Promise.resolve(
+        jsonResponse(200, {
+          invites: [
+            {
+              id: 'inv-2',
+              code: 'newer-code',
+              url: 'kaesu://join/newer-code',
+              createdById: 'u1',
+              createdByName: 'Atharv',
+              createdAt: '2026-12-16T10:00:00.000Z',
+              expiresAt: '2026-12-23T10:00:00.000Z',
+            },
+            {
+              id: 'inv-1',
+              code: 'invite-code-123',
+              url: 'kaesu://join/invite-code-123',
+              createdById: 'u2',
+              createdByName: 'Meera',
+              createdAt: '2026-12-15T10:00:00.000Z',
+              expiresAt: null,
+            },
+          ],
+        }),
+      ),
+    );
+
+    const invites = await client.listInvites('ledger 1');
+
+    expect(invites).toEqual([
+      {
+        id: 'inv-2',
+        code: 'newer-code',
+        url: 'kaesu://join/newer-code',
+        createdById: 'u1',
+        createdByName: 'Atharv',
+        createdAt: '2026-12-16T10:00:00.000Z',
+        expiresAt: '2026-12-23T10:00:00.000Z',
+      },
+      {
+        id: 'inv-1',
+        code: 'invite-code-123',
+        url: 'kaesu://join/invite-code-123',
+        createdById: 'u2',
+        createdByName: 'Meera',
+        createdAt: '2026-12-15T10:00:00.000Z',
+        expiresAt: null,
+      },
+    ]);
+    expect(calls[0]?.url).toBe('http://api.test/ledgers/ledger%201/invites');
+  });
+
+  it('revokes an invite by id', async () => {
+    const { client, calls } = makeClient(() =>
+      Promise.resolve(jsonResponse(200, { id: 'inv-1', revokedAt: '2026-12-16T11:00:00.000Z' })),
+    );
+
+    const revoked = await client.revokeInvite('ledger 1', 'inv 1');
+
+    expect(revoked).toEqual({ id: 'inv-1' });
+    expect(calls[0]?.url).toBe('http://api.test/ledgers/ledger%201/invites/inv%201/revoke');
     expect(calls[0]?.init?.method).toBe('POST');
   });
 
