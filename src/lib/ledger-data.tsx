@@ -21,6 +21,7 @@ import {
   type LedgerDetail,
   type LedgerMember,
   type LedgerSummary,
+  type Settlement,
   type SyncedUser,
 } from '@/lib/api';
 
@@ -32,6 +33,10 @@ export interface TaggedExpense extends Expense {
   ledgerName: string;
 }
 
+export interface TaggedSettlement extends Settlement {
+  ledgerName: string;
+}
+
 export interface LedgerReadyData {
   syncedUser: SyncedUser;
   ledger: LedgerSummary;
@@ -39,7 +44,9 @@ export interface LedgerReadyData {
   members: LedgerMember[];
   balances: LedgerBalances;
   expenses: Expense[];
+  settlements: Settlement[];
   allExpenses: TaggedExpense[];
+  allSettlements: TaggedSettlement[];
 }
 
 export type LedgerLoadState =
@@ -110,14 +117,18 @@ export function LedgerDataProvider({ children }: { children: ReactNode }) {
       }
 
       const nameById = new Map(ledgers.map((ledger) => [ledger.id, ledger.name]));
-      const [detail, balances, currentExpenses, otherExpenses] = await Promise.all([
+      const [detail, balances, currentExpenses, currentSettlements, otherData] = await Promise.all([
         client.getLedger(selected.id),
         client.getBalances(selected.id),
         client.getExpenses(selected.id),
+        client.getSettlements(selected.id),
         Promise.all(
           ledgers
             .filter((ledger) => ledger.id !== selected.id)
-            .map((ledger) => client.getExpenses(ledger.id)),
+            .map(async (ledger) => ({
+              expenses: await client.getExpenses(ledger.id),
+              settlements: await client.getSettlements(ledger.id),
+            })),
         ),
       ]);
 
@@ -125,7 +136,7 @@ export function LedgerDataProvider({ children }: { children: ReactNode }) {
         ...expense,
         ledgerName: selected.name,
       }));
-      const taggedOthers = otherExpenses.flatMap((expenses) =>
+      const taggedOthers = otherData.flatMap(({ expenses }) =>
         expenses.map((expense) => ({
           ...expense,
           ledgerName: nameById.get(expense.ledgerId) ?? selected.name,
@@ -133,6 +144,20 @@ export function LedgerDataProvider({ children }: { children: ReactNode }) {
       );
       const allExpenses = [...taggedCurrent, ...taggedOthers].sort((a, b) =>
         a.happenedOn < b.happenedOn ? 1 : a.happenedOn > b.happenedOn ? -1 : 0,
+      );
+
+      const taggedCurrentSettlements = currentSettlements.map((settlement) => ({
+        ...settlement,
+        ledgerName: selected.name,
+      }));
+      const taggedOtherSettlements = otherData.flatMap(({ settlements }) =>
+        settlements.map((settlement) => ({
+          ...settlement,
+          ledgerName: nameById.get(settlement.ledgerId) ?? selected.name,
+        })),
+      );
+      const allSettlements = [...taggedCurrentSettlements, ...taggedOtherSettlements].sort(
+        (a, b) => (a.paidOn < b.paidOn ? 1 : a.paidOn > b.paidOn ? -1 : 0),
       );
 
       if (!cancelled) {
@@ -146,7 +171,9 @@ export function LedgerDataProvider({ children }: { children: ReactNode }) {
             members: detail.members,
             balances,
             expenses: currentExpenses,
+            settlements: currentSettlements,
             allExpenses,
+            allSettlements,
           },
         });
       }

@@ -13,15 +13,20 @@ import {
 
 import { Avatar } from '@/components/Avatar';
 import { ExpenseRow } from '@/components/ExpenseRow';
+import { SettlementRow } from '@/components/SettlementRow';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
-import type { Expense } from '@/lib/api';
+import type { Expense, Settlement } from '@/lib/api';
 import { formatDayMonth, formatMonthName, formatPaise, toDateString } from '@/lib/format';
-import { useLedgerData, type TaggedExpense } from '@/lib/ledger-data';
+import { useLedgerData, type TaggedExpense, type TaggedSettlement } from '@/lib/ledger-data';
+
+type TimelineItem =
+  | { kind: 'expense'; date: string; expense: TaggedExpense }
+  | { kind: 'settlement'; date: string; settlement: TaggedSettlement };
 
 interface DayGroup {
   key: string;
   label: string;
-  items: TaggedExpense[];
+  items: TimelineItem[];
 }
 
 function joinNames(names: string[]): string {
@@ -107,7 +112,7 @@ export default function ActivityScreen() {
     );
   }
 
-  const { ledgers, allExpenses } = data.state.data;
+  const { ledgers, allExpenses, allSettlements } = data.state.data;
   const currentUserId = user?.id ?? '';
   const ledgerIndexById = new Map(ledgers.map((ledger, index) => [ledger.id, index]));
   const memberCountById = new Map(ledgers.map((ledger) => [ledger.id, ledger.memberCount]));
@@ -117,19 +122,37 @@ export default function ActivityScreen() {
     .filter((expense) => expense.happenedOn.startsWith(monthPrefix))
     .reduce((sum, expense) => sum + expense.amountPaise, 0);
 
+  const timeline: TimelineItem[] = [
+    ...allExpenses.map((expense): TimelineItem => ({
+      kind: 'expense',
+      date: expense.happenedOn,
+      expense,
+    })),
+    ...allSettlements.map((settlement): TimelineItem => ({
+      kind: 'settlement',
+      date: settlement.paidOn,
+      settlement,
+    })),
+  ].sort((a, b) => {
+    if (a.date !== b.date) {
+      return a.date < b.date ? 1 : -1;
+    }
+    return a.kind === b.kind ? 0 : a.kind === 'expense' ? -1 : 1;
+  });
+
   const groups: DayGroup[] = [];
-  for (const expense of allExpenses) {
+  for (const item of timeline) {
     const label =
-      expense.happenedOn === today
+      item.date === today
         ? 'Today'
-        : expense.happenedOn === yesterday
+        : item.date === yesterday
           ? 'Yesterday'
-          : formatDayMonth(expense.happenedOn);
+          : formatDayMonth(item.date);
     const lastGroup = groups[groups.length - 1];
-    if (lastGroup && lastGroup.key === expense.happenedOn) {
-      lastGroup.items.push(expense);
+    if (lastGroup && lastGroup.key === item.date) {
+      lastGroup.items.push(item);
     } else {
-      groups.push({ key: expense.happenedOn, label, items: [expense] });
+      groups.push({ key: item.date, label, items: [item] });
     }
   }
 
@@ -139,6 +162,19 @@ export default function ActivityScreen() {
       : expense.paidByName.trim()
         ? expense.paidByName
         : expense.paidById;
+
+  const settlementFromLabelOf = (settlement: Settlement): string =>
+    settlement.fromUserId === currentUserId
+      ? 'You'
+      : settlement.fromUserName.trim()
+        ? settlement.fromUserName
+        : settlement.fromUserId;
+  const settlementToLabelOf = (settlement: Settlement): string =>
+    settlement.toUserId === currentUserId
+      ? 'you'
+      : settlement.toUserName.trim()
+        ? settlement.toUserName
+        : settlement.toUserId;
 
   const sharingLabelOf = (expense: Expense): string => {
     const memberCount = memberCountById.get(expense.ledgerId);
@@ -192,7 +228,7 @@ export default function ActivityScreen() {
         </View>
       ) : null}
 
-      {allExpenses.length === 0 ? (
+      {timeline.length === 0 ? (
         <View style={styles.card}>
           <Text style={styles.cardText}>
             No expenses yet across your ledgers. Log one from Home.
@@ -202,19 +238,32 @@ export default function ActivityScreen() {
         groups.map((group) => (
           <View key={group.key} style={styles.group}>
             <Text style={styles.caption}>{group.label}</Text>
-            {group.items.map((expense) => (
-              <ExpenseRow
-                key={expense.id}
-                expense={expense}
-                payerLabel={payerLabelOf(expense)}
-                sharingLabel={sharingLabelOf(expense)}
-                variant="activity"
-                ledgerTag={{
-                  name: expense.ledgerName,
-                  accent: (ledgerIndexById.get(expense.ledgerId) ?? 0) % 2 === 0,
-                }}
-              />
-            ))}
+            {group.items.map((item) =>
+              item.kind === 'expense' ? (
+                <ExpenseRow
+                  key={item.expense.id}
+                  expense={item.expense}
+                  payerLabel={payerLabelOf(item.expense)}
+                  sharingLabel={sharingLabelOf(item.expense)}
+                  variant="activity"
+                  ledgerTag={{
+                    name: item.expense.ledgerName,
+                    accent: (ledgerIndexById.get(item.expense.ledgerId) ?? 0) % 2 === 0,
+                  }}
+                />
+              ) : (
+                <SettlementRow
+                  key={item.settlement.id}
+                  settlement={item.settlement}
+                  fromLabel={settlementFromLabelOf(item.settlement)}
+                  toLabel={settlementToLabelOf(item.settlement)}
+                  ledgerTag={{
+                    name: item.settlement.ledgerName,
+                    accent: (ledgerIndexById.get(item.settlement.ledgerId) ?? 0) % 2 === 0,
+                  }}
+                />
+              ),
+            )}
           </View>
         ))
       )}
