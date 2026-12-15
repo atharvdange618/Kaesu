@@ -51,6 +51,8 @@ Notifications target the people an entry touches: participants and the payer hea
 
 Name: **Kaesu**. Theme: **Matcha Milk** palette (D-021, superseding D-009). Background `#F3F7EE`, surface `#E7F0DD`, accent `#5B7F43`, butter highlight `#F6D186`, ink `#21301C`. Calm milky greens with near-black green ink for text and amounts. The green accent does double duty in money screens: green already reads as "you are owed", so debt amounts use deepened shades of that green (owed to you) and a warm coral (you owe) for small-text contrast on the pale surfaces.
 
+Screen structure (D-023): three tabs, Home, Activity, and Profile. Home shows the current ledger only, with ledger switching in a drawer opened from the header and no Switch button. Activity aggregates expenses from every joined ledger into one dated timeline with each row tagged by its ledger. Profile holds name, email, UPI ID, and sign out. HTML renders for the structure live in `designs/index.html` section F.
+
 Design principles, from the Emil Kowalski skill (emil-design-eng): cohesion across name, palette, motion, and copy; unseen details compound; restraint on daily actions. Adding an expense happens hundreds of times, so it gets no animation delay and instant press feedback. Delight is reserved for rare moments, like settling up to zero. Custom ease-out curves, UI motion under 300ms, springs for interruptible gestures, reduced-motion support. The expense entry flow (amount, who paid, who shares, category, date, note, recurring) is the screen that carries the product and gets the most design attention.
 
 ## Platform
