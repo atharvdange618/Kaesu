@@ -207,31 +207,40 @@ export default function ProfileScreen() {
                   {nameError}
                 </Text>
               ) : null}
+              {editingName ? (
+                <View style={styles.editActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Cancel editing name"
+                    disabled={nameBusy}
+                    onPress={() => setEditingName(false)}
+                    style={({ pressed }) => [
+                      styles.editButton,
+                      styles.editCancelButton,
+                      pressed && styles.pressed,
+                      nameBusy && styles.busyButton,
+                    ]}
+                  >
+                    <Text style={styles.editCancelText}>Cancel</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Save name"
+                    disabled={nameBusy}
+                    onPress={() => void handleSaveName()}
+                    style={({ pressed }) => [
+                      styles.editButton,
+                      styles.editSaveButton,
+                      pressed && styles.pressed,
+                      nameBusy && styles.busyButton,
+                    ]}
+                  >
+                    <Text style={styles.editSaveText}>{nameBusy ? 'Saving…' : 'Save'}</Text>
+                  </Pressable>
+                </View>
+              ) : null}
             </View>
-            {editingName ? (
-              <View style={styles.rowActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Save name"
-                  disabled={nameBusy}
-                  hitSlop={8}
-                  onPress={() => void handleSaveName()}
-                  style={[styles.rowActionButton, styles.saveButton]}
-                >
-                  <Text style={styles.saveButtonText}>{nameBusy ? 'Saving…' : 'Save'}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Cancel editing name"
-                  disabled={nameBusy}
-                  hitSlop={8}
-                  onPress={() => setEditingName(false)}
-                  style={styles.rowActionButton}
-                >
-                  <Text style={styles.rowCancelText}>Cancel</Text>
-                </Pressable>
-              </View>
-            ) : (
+            {!editingName ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Edit name"
@@ -241,7 +250,7 @@ export default function ProfileScreen() {
               >
                 <Text style={styles.rowActionText}>Edit</Text>
               </Pressable>
-            )}
+            ) : null}
           </View>
 
           <View style={[styles.row, styles.lastRow]}>
@@ -268,31 +277,40 @@ export default function ProfileScreen() {
                   {upiError}
                 </Text>
               ) : null}
+              {editingUpi ? (
+                <View style={styles.editActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Cancel editing UPI ID"
+                    disabled={upiBusy}
+                    onPress={() => setEditingUpi(false)}
+                    style={({ pressed }) => [
+                      styles.editButton,
+                      styles.editCancelButton,
+                      pressed && styles.pressed,
+                      upiBusy && styles.busyButton,
+                    ]}
+                  >
+                    <Text style={styles.editCancelText}>Cancel</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Save UPI ID"
+                    disabled={upiBusy}
+                    onPress={() => void handleSaveUpi()}
+                    style={({ pressed }) => [
+                      styles.editButton,
+                      styles.editSaveButton,
+                      pressed && styles.pressed,
+                      upiBusy && styles.busyButton,
+                    ]}
+                  >
+                    <Text style={styles.editSaveText}>{upiBusy ? 'Saving…' : 'Save'}</Text>
+                  </Pressable>
+                </View>
+              ) : null}
             </View>
-            {editingUpi ? (
-              <View style={styles.rowActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Save UPI ID"
-                  disabled={upiBusy}
-                  hitSlop={8}
-                  onPress={() => void handleSaveUpi()}
-                  style={[styles.rowActionButton, styles.saveButton]}
-                >
-                  <Text style={styles.saveButtonText}>{upiBusy ? 'Saving…' : 'Save'}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Cancel editing UPI ID"
-                  disabled={upiBusy}
-                  hitSlop={8}
-                  onPress={() => setEditingUpi(false)}
-                  style={styles.rowActionButton}
-                >
-                  <Text style={styles.rowCancelText}>Cancel</Text>
-                </Pressable>
-              </View>
-            ) : (
+            {!editingUpi ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Change UPI ID"
@@ -302,7 +320,7 @@ export default function ProfileScreen() {
               >
                 <Text style={styles.rowActionText}>Change</Text>
               </Pressable>
-            )}
+            ) : null}
           </View>
         </View>
         <Text style={[styles.caption, styles.sectionLabel]}>Account</Text>
@@ -441,9 +459,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 2,
   },
-  rowActions: {
-    alignItems: 'flex-end',
-  },
   rowActionButton: {
     alignItems: 'center',
     backgroundColor: colors.surface,
@@ -453,23 +468,39 @@ const styles = StyleSheet.create({
     minWidth: 44,
     paddingHorizontal: spacing.md,
   },
-  saveButton: {
-    backgroundColor: colors.accent,
-  },
-  saveButtonText: {
-    color: colors.card,
-    fontSize: 13,
-    fontWeight: '700',
-  },
   rowActionText: {
     color: colors.accent,
     fontSize: 13,
     fontWeight: '700',
   },
-  rowCancelText: {
-    color: colors.inkMuted,
-    fontSize: 13,
-    fontWeight: '600',
+  editActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  editButton: {
+    alignItems: 'center',
+    borderRadius: radius.card,
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+  },
+  editCancelButton: {
+    backgroundColor: colors.surface,
+  },
+  editCancelText: {
+    color: colors.ink,
+    fontSize: fontSize.body,
+    fontWeight: '700',
+  },
+  editSaveButton: {
+    backgroundColor: colors.accent,
+  },
+  editSaveText: {
+    color: colors.card,
+    fontSize: fontSize.body,
+    fontWeight: '700',
   },
   input: {
     backgroundColor: colors.background,
