@@ -1,0 +1,348 @@
+import { useAuth, useUser } from '@clerk/expo';
+import { Redirect } from 'expo-router';
+import { useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
+import { Avatar } from '@/components/Avatar';
+import { ExpenseRow } from '@/components/ExpenseRow';
+import { colors, fontSize, radius, spacing } from '@/constants/theme';
+import type { Expense } from '@/lib/api';
+import { formatDayMonth, formatMonthName, formatPaise, toDateString } from '@/lib/format';
+import { useLedgerData, type TaggedExpense } from '@/lib/ledger-data';
+
+interface DayGroup {
+  key: string;
+  label: string;
+  items: TaggedExpense[];
+}
+
+function joinNames(names: string[]): string {
+  if (names.length <= 1) {
+    return names[0] ?? '';
+  }
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+export default function ActivityScreen() {
+  const { isLoaded, isSignedIn } = useAuth();
+  const { user } = useUser();
+  const data = useLedgerData();
+
+  const [today] = useState(() => toDateString(new Date()));
+  const [yesterday] = useState(() => {
+    const date = new Date();
+    date.setDate(date.getDate() - 1);
+    return toDateString(date);
+  });
+
+  if (!isLoaded) {
+    return (
+      <View style={[styles.screen, styles.centered]}>
+        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
+        <Text style={styles.mutedText}>Loading Kaesu…</Text>
+      </View>
+    );
+  }
+
+  if (!isSignedIn) {
+    return <Redirect href="/sign-in" />;
+  }
+
+  const clerkName =
+    user?.fullName ??
+    [user?.firstName, user?.lastName].filter(Boolean).join(' ') ??
+    user?.primaryEmailAddress?.emailAddress ??
+    'You';
+
+  if (data.state.kind === 'loading') {
+    return (
+      <View style={[styles.screen, styles.centered]}>
+        <ActivityIndicator accessibilityLabel="Loading activity" color={colors.accent} />
+        <Text style={styles.mutedText}>Loading activity…</Text>
+      </View>
+    );
+  }
+
+  if (data.state.kind === 'error') {
+    return (
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <Text style={styles.brand}>Kaesu</Text>
+        <View style={styles.card}>
+          <Text style={styles.cardText}>{data.state.message}</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Retry loading activity"
+          onPress={data.retry}
+          style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.primaryButtonText}>Try again</Text>
+        </Pressable>
+      </ScrollView>
+    );
+  }
+
+  if (data.state.kind === 'no-ledger') {
+    return (
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <View style={styles.headerRow}>
+          <Text style={styles.brand}>Kaesu</Text>
+          <Avatar name={clerkName} tint="me" />
+        </View>
+        <Text style={styles.title}>Activity</Text>
+        <View style={styles.card}>
+          <Text style={styles.cardText}>
+            No ledgers yet. Create one from Home to see activity here.
+          </Text>
+        </View>
+      </ScrollView>
+    );
+  }
+
+  const { ledgers, allExpenses } = data.state.data;
+  const currentUserId = user?.id ?? '';
+  const ledgerIndexById = new Map(ledgers.map((ledger, index) => [ledger.id, index]));
+  const memberCountById = new Map(ledgers.map((ledger) => [ledger.id, ledger.memberCount]));
+
+  const monthPrefix = today.slice(0, 7);
+  const monthTotalPaise = allExpenses
+    .filter((expense) => expense.happenedOn.startsWith(monthPrefix))
+    .reduce((sum, expense) => sum + expense.amountPaise, 0);
+
+  const groups: DayGroup[] = [];
+  for (const expense of allExpenses) {
+    const label =
+      expense.happenedOn === today
+        ? 'Today'
+        : expense.happenedOn === yesterday
+          ? 'Yesterday'
+          : formatDayMonth(expense.happenedOn);
+    const lastGroup = groups[groups.length - 1];
+    if (lastGroup && lastGroup.key === expense.happenedOn) {
+      lastGroup.items.push(expense);
+    } else {
+      groups.push({ key: expense.happenedOn, label, items: [expense] });
+    }
+  }
+
+  const payerLabelOf = (expense: Expense): string =>
+    expense.paidById === currentUserId
+      ? 'You'
+      : expense.paidByName.trim()
+        ? expense.paidByName
+        : expense.paidById;
+
+  const sharingLabelOf = (expense: Expense): string => {
+    const memberCount = memberCountById.get(expense.ledgerId);
+    if (memberCount !== undefined && expense.participantIds.length === memberCount) {
+      return 'split all';
+    }
+    return memberCount !== undefined
+      ? `split ${expense.participantIds.length} of ${memberCount}`
+      : `split ${expense.participantIds.length}`;
+  };
+
+  return (
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.content}
+      refreshControl={
+        <RefreshControl
+          refreshing={data.refreshing}
+          onRefresh={data.refresh}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
+        />
+      }
+    >
+      <View style={styles.headerRow}>
+        <Text style={styles.brand}>Kaesu</Text>
+        <Avatar name={clerkName} tint="me" />
+      </View>
+      <Text style={styles.title}>Activity</Text>
+      <Text style={styles.meta}>All your ledgers · {joinNames(ledgers.map((l) => l.name))}</Text>
+
+      <View style={styles.monthStrip}>
+        <Text style={styles.monthLabel}>{formatMonthName(today)} across ledgers</Text>
+        <Text style={styles.monthTotal}>{formatPaise(monthTotalPaise)}</Text>
+      </View>
+
+      {data.refreshError ? (
+        <View style={[styles.card, styles.bannerRow]}>
+          <Text accessibilityRole="alert" style={[styles.cardText, styles.errorText]}>
+            {data.refreshError}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading activity"
+            hitSlop={8}
+            onPress={data.refresh}
+            style={styles.linkButton}
+          >
+            <Text style={styles.linkText}>Try again</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {allExpenses.length === 0 ? (
+        <View style={styles.card}>
+          <Text style={styles.cardText}>
+            No expenses yet across your ledgers. Log one from Home.
+          </Text>
+        </View>
+      ) : (
+        groups.map((group) => (
+          <View key={group.key} style={styles.group}>
+            <Text style={styles.caption}>{group.label}</Text>
+            {group.items.map((expense) => (
+              <ExpenseRow
+                key={expense.id}
+                expense={expense}
+                payerLabel={payerLabelOf(expense)}
+                sharingLabel={sharingLabelOf(expense)}
+                variant="activity"
+                ledgerTag={{
+                  name: expense.ledgerName,
+                  accent: (ledgerIndexById.get(expense.ledgerId) ?? 0) % 2 === 0,
+                }}
+              />
+            ))}
+          </View>
+        ))
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    backgroundColor: colors.background,
+    flex: 1,
+  },
+  centered: {
+    alignItems: 'center',
+    gap: spacing.md,
+    justifyContent: 'center',
+    padding: spacing.md,
+  },
+  content: {
+    gap: spacing.sm,
+    padding: spacing.md,
+    paddingBottom: spacing.lg,
+  },
+  brand: {
+    color: colors.ink,
+    fontSize: fontSize.title,
+    fontWeight: '700',
+  },
+  headerRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  title: {
+    color: colors.ink,
+    fontSize: 19,
+    fontWeight: '700',
+    marginTop: spacing.md,
+  },
+  meta: {
+    color: colors.inkMuted,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  mutedText: {
+    color: colors.inkMuted,
+    fontSize: fontSize.body,
+  },
+  card: {
+    backgroundColor: colors.card,
+    borderColor: colors.border,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    marginTop: spacing.md,
+    padding: spacing.md,
+  },
+  cardText: {
+    color: colors.ink,
+    flexShrink: 1,
+    fontSize: fontSize.body,
+  },
+  bannerRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.md,
+    justifyContent: 'space-between',
+  },
+  errorText: {
+    color: colors.youOwe,
+    fontWeight: '600',
+  },
+  monthStrip: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
+  },
+  monthLabel: {
+    color: colors.ink,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  monthTotal: {
+    color: colors.ink,
+    fontSize: fontSize.body,
+    fontVariant: ['tabular-nums'],
+    fontWeight: '700',
+  },
+  caption: {
+    color: colors.inkMuted,
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+  },
+  group: {
+    marginTop: spacing.md,
+  },
+  primaryButton: {
+    alignItems: 'center',
+    backgroundColor: colors.accent,
+    borderRadius: radius.card,
+    justifyContent: 'center',
+    marginTop: spacing.md,
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+  },
+  primaryButtonText: {
+    color: colors.card,
+    fontSize: fontSize.body,
+    fontWeight: '700',
+  },
+  linkButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: spacing.sm,
+  },
+  linkText: {
+    color: colors.accent,
+    fontSize: fontSize.body,
+    fontWeight: '600',
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+});
