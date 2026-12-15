@@ -24,7 +24,7 @@ Each expense records: who paid, the amount, who shares it (chosen by the payer a
 
 Personal spending is not logged in v1. It stays in scope for the future.
 
-Splits are equal in v1. Weighted splits (the bigger bedroom pays more rent) are a planned extension; the paise core extends to weighted shares without changing the model.
+Splits are equal by default or exact per person (D-022). Shares are stored per participant in paise and must add up to the expense total. Percentage presets, multiple payers on one expense, and negative refund expenses stay out; each needs its own model change.
 
 Every entry carries a "when it happened" date separate from when it was logged, so backfilled bills land in the right month. The recorded-at timestamp is kept for the activity log.
 
@@ -59,9 +59,9 @@ Android only. No iOS, because there is no Mac in the picture. Expo with EAS clou
 
 ## V1 scope
 
-In: group ledgers with flexible membership; expense logging with payer-chosen participants; equal paise splits; net balances with simplified transfers; settlements with paid date, note, and optional UTR; UPI intent settle flow with confirm sheet; recurring templates (fixed and variable); append-only activity feed; targeted notifications; former-member balances.
+In: group ledgers with flexible membership; expense logging with payer-chosen participants; equal or exact paise splits; net balances with simplified transfers; settlements with paid date, note, and optional UTR; UPI intent settle flow with confirm sheet; recurring templates (fixed and variable); append-only activity feed; targeted notifications; former-member balances.
 
-Out: personal spending logs; unequal splits; iOS; payment processing or verification; multi-currency (INR assumed).
+Out: personal spending logs; percentage split presets; multiple payers per expense; negative refund expenses; iOS; payment processing or verification; multi-currency (INR assumed).
 
 ## Resolved questions
 
