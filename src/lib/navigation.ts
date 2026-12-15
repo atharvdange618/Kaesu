@@ -1,4 +1,4 @@
-import type { useRouter } from 'expo-router';
+import type { useRouter, Href } from 'expo-router';
 
 type AppRouter = ReturnType<typeof useRouter>;
 
@@ -10,5 +10,8 @@ type AppRouter = ReturnType<typeof useRouter>;
  */
 export function goHome(router: AppRouter): void {
   router.dismissAll();
-  router.navigate('/(tabs)');
+  // Generated route types list only '/(tabs)/index' etc., with no bare
+  // '/(tabs)' path, but the group href is what resolves on device here.
+  // oxlint-disable-next-line typescript/no-unnecessary-type-assertion
+  router.navigate('/(tabs)' as Href);
 }
