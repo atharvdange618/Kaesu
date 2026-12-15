@@ -153,3 +153,34 @@ export const settlements = sqliteTable(
     check('settlements_parties_check', sql`${table.fromUserId} <> ${table.toUserId}`),
   ],
 );
+
+/**
+ * Append-only audit feed (decision D-006). Rows are never updated or deleted
+ * through the API. `snapshotJson` holds the full entry after the change (the
+ * full removed entry for deletes); `changesJson` holds old-to-new per field
+ * for updates and is null otherwise.
+ */
+export const activityLog = sqliteTable(
+  'activity_log',
+  {
+    id: text('id').primaryKey(),
+    ledgerId: text('ledger_id')
+      .notNull()
+      .references(() => ledgers.id, { onDelete: 'cascade' }),
+    actorId: text('actor_id')
+      .notNull()
+      .references(() => users.id),
+    entityType: text('entity_type', { enum: ['expense', 'settlement'] }).notNull(),
+    entityId: text('entity_id').notNull(),
+    action: text('action', { enum: ['created', 'updated', 'deleted'] }).notNull(),
+    snapshotJson: text('snapshot_json'),
+    changesJson: text('changes_json'),
+    createdAt: timestampMs('created_at'),
+  },
+  (table) => [
+    index('activity_log_ledger_idx').on(table.ledgerId, table.createdAt),
+    index('activity_log_entity_idx').on(table.entityType, table.entityId),
+    check('activity_log_entity_type_check', sql`${table.entityType} in ('expense', 'settlement')`),
+    check('activity_log_action_check', sql`${table.action} in ('created', 'updated', 'deleted')`),
+  ],
+);

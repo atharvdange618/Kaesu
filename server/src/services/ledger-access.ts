@@ -57,6 +57,28 @@ export function assertActiveMembers(db: Db, ledgerId: string, userIds: readonly 
   }
 }
 
+/**
+ * Edit rule: people already on the entry may stay at any status, so a bill
+ * stays fixable after a roommate moves out. Anyone new must be active.
+ */
+export function assertEditableMembers(
+  db: Db,
+  ledgerId: string,
+  newIds: readonly string[],
+  predecessorIds: readonly string[],
+): void {
+  const predecessors = new Set(predecessorIds);
+  for (const userId of newIds) {
+    if (predecessors.has(userId)) {
+      if (!getMembership(db, ledgerId, userId)) {
+        throw ApiError.badRequest(`User ${userId} is not a member of this ledger`);
+      }
+    } else {
+      assertActiveMembers(db, ledgerId, [userId]);
+    }
+  }
+}
+
 /** Every id must belong to the ledger at any status (settlements may involve former members). */
 export function assertLedgerMembers(db: Db, ledgerId: string, userIds: readonly string[]): void {
   for (const userId of userIds) {

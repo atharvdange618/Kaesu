@@ -1,17 +1,25 @@
 import { and, desc, eq, isNull } from 'drizzle-orm';
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 
 import { getUserId } from '../auth/auth.js';
 import type { Db } from '../db/client.js';
-import { expenseParticipants, expenses, users } from '../db/schema.js';
+import { activityLog, expenseParticipants, expenses, users } from '../db/schema.js';
 import { splitExpenseShares, validateExpenseShares } from '../../../shared/ledger.js';
 import { EXPENSE_CATEGORIES } from '../lib/categories.js';
 import { ApiError, asyncHandler } from '../lib/errors.js';
 import { newId } from '../lib/ids.js';
 import { amountPaiseSchema, dateStringSchema, userIdSchema } from '../lib/validate.js';
 import {
+  activityRowValues,
+  buildExpenseSnapshot,
+  diffExpense,
+  getUserName,
+  type ExpenseSnapshot,
+} from '../services/activity.js';
+import {
   assertActiveMembers,
+  assertEditableMembers,
   getLedgerIdParam,
   requireActiveMember,
   requireLedgerMember,
@@ -36,6 +44,98 @@ const createExpenseSchema = z
     message: 'Send exactly one of participantIds or participants',
   });
 
+type ExpenseInput = z.infer<typeof createExpenseSchema>;
+
+function resolveShares(input: ExpenseInput): {
+  participantIds: string[];
+  shares: ReadonlyMap<string, number>;
+} {
+  if (input.participants) {
+    const seen = new Set<string>();
+    for (const participant of input.participants) {
+      if (seen.has(participant.userId)) {
+        throw ApiError.badRequest(`Duplicate participant ${participant.userId}`);
+      }
+      seen.add(participant.userId);
+    }
+    const participantIds = input.participants.map((participant) => participant.userId);
+    const shareMap = new Map(
+      input.participants.map((participant) => [participant.userId, participant.sharePaise]),
+    );
+    try {
+      return {
+        participantIds,
+        shares: validateExpenseShares(input.amountPaise, participantIds, shareMap),
+      };
+    } catch (error) {
+      if (error instanceof RangeError) {
+        throw ApiError.badRequest(error.message);
+      }
+      throw error;
+    }
+  }
+  if (input.participantIds) {
+    const participantIds = [...new Set(input.participantIds)];
+    return { participantIds, shares: splitExpenseShares(input.amountPaise, participantIds) };
+  }
+  throw ApiError.badRequest('Send exactly one of participantIds or participants');
+}
+
+function snapshotParticipants(
+  participantIds: readonly string[],
+  shares: ReadonlyMap<string, number>,
+): Array<{ userId: string; sharePaise: number }> {
+  return participantIds.map((userId) => {
+    const sharePaise = shares.get(userId);
+    if (sharePaise === undefined) {
+      throw new Error(`validated shares missing participant ${userId}`);
+    }
+    return { userId, sharePaise };
+  });
+}
+
+function loadExpenseSnapshot(db: Db, ledgerId: string, expenseId: string): ExpenseSnapshot {
+  const [expense] = db
+    .select()
+    .from(expenses)
+    .where(
+      and(eq(expenses.id, expenseId), eq(expenses.ledgerId, ledgerId), isNull(expenses.deletedAt)),
+    )
+    .limit(1)
+    .all();
+  if (!expense) {
+    throw ApiError.notFound('Expense not found');
+  }
+  const participants = db
+    .select({
+      userId: expenseParticipants.userId,
+      sharePaise: expenseParticipants.sharePaise,
+    })
+    .from(expenseParticipants)
+    .where(eq(expenseParticipants.expenseId, expenseId))
+    .orderBy(expenseParticipants.position)
+    .all();
+  return buildExpenseSnapshot({
+    id: expense.id,
+    ledgerId: expense.ledgerId,
+    paidById: expense.paidById,
+    paidByName: getUserName(db, expense.paidById),
+    amountPaise: expense.amountPaise,
+    category: expense.category,
+    note: expense.note,
+    happenedOn: expense.happenedOn,
+    participants,
+  });
+}
+
+function getExpenseIdParam(req: Request): string {
+  const value = req.params.expenseId;
+  if (typeof value !== 'string' || value.length === 0) {
+    throw ApiError.notFound('Expense not found');
+  }
+  return value;
+}
+
 export function createExpenseRouter(db: Db): Router {
   const router = Router();
 
@@ -46,38 +146,23 @@ export function createExpenseRouter(db: Db): Router {
       const ledgerId = getLedgerIdParam(req);
       requireActiveMember(db, ledgerId, userId);
       const input = createExpenseSchema.parse(req.body);
-      let participantIds: string[];
-      let shares: ReadonlyMap<string, number>;
-      if (input.participants) {
-        const seen = new Set<string>();
-        for (const participant of input.participants) {
-          if (seen.has(participant.userId)) {
-            throw ApiError.badRequest(`Duplicate participant ${participant.userId}`);
-          }
-          seen.add(participant.userId);
-        }
-        participantIds = input.participants.map((participant) => participant.userId);
-        const shareMap = new Map(
-          input.participants.map((participant) => [participant.userId, participant.sharePaise]),
-        );
-        try {
-          shares = validateExpenseShares(input.amountPaise, participantIds, shareMap);
-        } catch (error) {
-          if (error instanceof RangeError) {
-            throw ApiError.badRequest(error.message);
-          }
-          throw error;
-        }
-      } else if (input.participantIds) {
-        participantIds = [...new Set(input.participantIds)];
-        shares = splitExpenseShares(input.amountPaise, participantIds);
-      } else {
-        throw ApiError.badRequest('Send exactly one of participantIds or participants');
-      }
+      const { participantIds, shares } = resolveShares(input);
       assertActiveMembers(db, ledgerId, [input.paidById, ...participantIds]);
 
       const expenseId = newId();
       const now = new Date();
+      const participants = snapshotParticipants(participantIds, shares);
+      const snapshot = buildExpenseSnapshot({
+        id: expenseId,
+        ledgerId,
+        paidById: input.paidById,
+        paidByName: getUserName(db, input.paidById),
+        amountPaise: input.amountPaise,
+        category: input.category,
+        note: input.note,
+        happenedOn: input.happenedOn,
+        participants,
+      });
       db.transaction((tx) => {
         tx.insert(expenses)
           .values({
@@ -93,23 +178,147 @@ export function createExpenseRouter(db: Db): Router {
             updatedAt: now,
           })
           .run();
-        participantIds.forEach((participantId, position) => {
-          const sharePaise = shares.get(participantId);
-          if (sharePaise === undefined) {
-            throw new Error(`validated shares missing participant ${participantId}`);
-          }
+        participants.forEach((participant, position) => {
           tx.insert(expenseParticipants)
             .values({
               expenseId,
-              userId: participantId,
+              userId: participant.userId,
               position,
-              sharePaise,
+              sharePaise: participant.sharePaise,
             })
             .run();
         });
+        tx.insert(activityLog)
+          .values(
+            activityRowValues({
+              ledgerId,
+              actorId: userId,
+              entityType: 'expense',
+              entityId: expenseId,
+              action: 'created',
+              snapshot,
+              changes: null,
+            }),
+          )
+          .run();
       });
 
       res.status(201).json({ id: expenseId });
+    }),
+  );
+
+  router.put(
+    '/:ledgerId/expenses/:expenseId',
+    asyncHandler(async (req, res) => {
+      const userId = getUserId(req);
+      const ledgerId = getLedgerIdParam(req);
+      requireActiveMember(db, ledgerId, userId);
+      const expenseId = getExpenseIdParam(req);
+      const input = createExpenseSchema.parse(req.body);
+      const before = loadExpenseSnapshot(db, ledgerId, expenseId);
+      const { participantIds, shares } = resolveShares(input);
+      assertEditableMembers(
+        db,
+        ledgerId,
+        [input.paidById, ...participantIds],
+        [before.paidById, ...before.participants.map((participant) => participant.userId)],
+      );
+
+      const participants = snapshotParticipants(participantIds, shares);
+      const afterValues = {
+        paidById: input.paidById,
+        amountPaise: input.amountPaise,
+        category: input.category,
+        note: input.note,
+        happenedOn: input.happenedOn,
+        participants,
+      };
+      const changes = diffExpense(before, afterValues);
+      if (!changes) {
+        res.json({ id: expenseId });
+        return;
+      }
+
+      const now = new Date();
+      const snapshot = buildExpenseSnapshot({
+        id: expenseId,
+        ledgerId,
+        paidByName: getUserName(db, input.paidById),
+        ...afterValues,
+      });
+      db.transaction((tx) => {
+        tx.update(expenses)
+          .set({
+            paidById: input.paidById,
+            amountPaise: input.amountPaise,
+            category: input.category,
+            note: input.note,
+            happenedOn: input.happenedOn,
+            updatedAt: now,
+          })
+          .where(eq(expenses.id, expenseId))
+          .run();
+        tx.delete(expenseParticipants).where(eq(expenseParticipants.expenseId, expenseId)).run();
+        participants.forEach((participant, position) => {
+          tx.insert(expenseParticipants)
+            .values({
+              expenseId,
+              userId: participant.userId,
+              position,
+              sharePaise: participant.sharePaise,
+            })
+            .run();
+        });
+        tx.insert(activityLog)
+          .values(
+            activityRowValues({
+              ledgerId,
+              actorId: userId,
+              entityType: 'expense',
+              entityId: expenseId,
+              action: 'updated',
+              snapshot,
+              changes,
+            }),
+          )
+          .run();
+      });
+
+      res.json({ id: expenseId });
+    }),
+  );
+
+  router.delete(
+    '/:ledgerId/expenses/:expenseId',
+    asyncHandler(async (req, res) => {
+      const userId = getUserId(req);
+      const ledgerId = getLedgerIdParam(req);
+      requireActiveMember(db, ledgerId, userId);
+      const expenseId = getExpenseIdParam(req);
+      const snapshot = loadExpenseSnapshot(db, ledgerId, expenseId);
+
+      const now = new Date();
+      db.transaction((tx) => {
+        tx.update(expenses)
+          .set({ deletedAt: now, updatedAt: now })
+          .where(eq(expenses.id, expenseId))
+          .run();
+        tx.insert(activityLog)
+          .values(
+            activityRowValues({
+              ledgerId,
+              actorId: userId,
+              entityType: 'expense',
+              entityId: expenseId,
+              action: 'deleted',
+              snapshot,
+              changes: null,
+            }),
+          )
+          .run();
+      });
+
+      res.json({ id: expenseId });
     }),
   );
 

@@ -5,10 +5,11 @@ import { z } from 'zod';
 
 import { getUserId } from '../auth/auth.js';
 import type { Db } from '../db/client.js';
-import { settlements, users } from '../db/schema.js';
+import { activityLog, settlements, users } from '../db/schema.js';
 import { ApiError, asyncHandler } from '../lib/errors.js';
 import { newId } from '../lib/ids.js';
 import { amountPaiseSchema, dateStringSchema, userIdSchema } from '../lib/validate.js';
+import { activityRowValues } from '../services/activity.js';
 import {
   assertLedgerMembers,
   getLedgerIdParam,
@@ -48,19 +49,44 @@ export function createSettlementRouter(db: Db): Router {
       assertLedgerMembers(db, ledgerId, [input.fromUserId, input.toUserId]);
 
       const settlementId = newId();
-      db.insert(settlements)
-        .values({
-          id: settlementId,
-          ledgerId,
-          fromUserId: input.fromUserId,
-          toUserId: input.toUserId,
-          amountPaise: input.amountPaise,
-          paidOn: input.paidOn,
-          note: input.note,
-          utr: input.utr ?? null,
-          recordedById: userId,
-        })
-        .run();
+      const utr = input.utr ?? null;
+      db.transaction((tx) => {
+        tx.insert(settlements)
+          .values({
+            id: settlementId,
+            ledgerId,
+            fromUserId: input.fromUserId,
+            toUserId: input.toUserId,
+            amountPaise: input.amountPaise,
+            paidOn: input.paidOn,
+            note: input.note,
+            utr,
+            recordedById: userId,
+          })
+          .run();
+        tx.insert(activityLog)
+          .values(
+            activityRowValues({
+              ledgerId,
+              actorId: userId,
+              entityType: 'settlement',
+              entityId: settlementId,
+              action: 'created',
+              snapshot: {
+                id: settlementId,
+                ledgerId,
+                fromUserId: input.fromUserId,
+                toUserId: input.toUserId,
+                amountPaise: input.amountPaise,
+                paidOn: input.paidOn,
+                note: input.note,
+                utr,
+              },
+              changes: null,
+            }),
+          )
+          .run();
+      });
 
       res.status(201).json({ id: settlementId });
     }),

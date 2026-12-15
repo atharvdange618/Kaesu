@@ -522,4 +522,264 @@ describe('kaesu server api', () => {
       ).status,
     ).toBe(403);
   });
+
+  it('logs created activity for expenses and settlements', async () => {
+    const res = await request('GET', `/ledgers/${ledgerId}/activity`, 'tok-user2');
+    expect(res.status).toBe(200);
+    const activity = (
+      res.json as {
+        activity: Array<{
+          actorId: string;
+          actorName: string;
+          entityType: string;
+          action: string;
+        }>;
+      }
+    ).activity;
+    const expenseCreated = activity.find(
+      (entry) => entry.entityType === 'expense' && entry.action === 'created',
+    );
+    const settlementCreated = activity.find(
+      (entry) => entry.entityType === 'settlement' && entry.action === 'created',
+    );
+    expect(expenseCreated?.actorId).toBe('user1');
+    expect(expenseCreated?.actorName).toBe('Atharv');
+    expect(settlementCreated?.actorId).toBe('user2');
+  });
+
+  it('hides activity and expense edits from non-members', async () => {
+    expect((await request('GET', `/ledgers/${ledgerId}/activity`, 'tok-user3')).status).toBe(404);
+    const listed = await request('GET', `/ledgers/${ledgerId}/expenses`, 'tok-user1');
+    const target = (listed.json as { expenses: Array<{ id: string }> }).expenses[0];
+    expect(target).toBeDefined();
+    const body = {
+      paidById: 'user1',
+      participantIds: ['user1', 'user2'],
+      amountPaise: 1000,
+      category: 'other',
+      note: 'outsider edit',
+      happenedOn: '2026-12-05',
+    };
+    expect(
+      (await request('PUT', `/ledgers/${ledgerId}/expenses/${target?.id}`, 'tok-user3', body))
+        .status,
+    ).toBe(404);
+    expect(
+      (await request('DELETE', `/ledgers/${ledgerId}/expenses/${target?.id}`, 'tok-user3')).status,
+    ).toBe(404);
+  });
+
+  it('lets another member edit an expense and logs old to new', async () => {
+    const created = await request('POST', `/ledgers/${ledgerId}/expenses`, 'tok-user1', {
+      paidById: 'user1',
+      participantIds: ['user1', 'user2'],
+      amountPaise: 100000,
+      category: 'groceries',
+      note: 'edit me',
+      happenedOn: '2026-12-10',
+    });
+    expect(created.status).toBe(201);
+    const expenseId = (created.json as { id: string }).id;
+
+    const readNet = async (userId: string): Promise<number> => {
+      const balances = await request('GET', `/ledgers/${ledgerId}/balances`, 'tok-user1');
+      const positions = (
+        balances.json as { positions: Array<{ userId: string; netPaise: number }> }
+      ).positions;
+      return positions.find((position) => position.userId === userId)?.netPaise ?? 0;
+    };
+    const beforeUser1 = await readNet('user1');
+
+    const edited = await request('PUT', `/ledgers/${ledgerId}/expenses/${expenseId}`, 'tok-user2', {
+      paidById: 'user1',
+      participants: [
+        { userId: 'user1', sharePaise: 2500 },
+        { userId: 'user2', sharePaise: 7500 },
+      ],
+      amountPaise: 10000,
+      category: 'groceries',
+      note: 'edited note',
+      happenedOn: '2026-12-10',
+    });
+    expect(edited.status).toBe(200);
+    expect((await readNet('user1')) - beforeUser1).toBe(-42500);
+
+    const updatedEntries = async (): Promise<
+      Array<{
+        actorId: string;
+        action: string;
+        changes: Record<string, { from: unknown; to: unknown }> | null;
+        snapshot: { note: string; amountPaise: number } | null;
+      }>
+    > => {
+      const res = await request('GET', `/ledgers/${ledgerId}/activity`, 'tok-user1');
+      const activity = (
+        res.json as {
+          activity: Array<{
+            entityId: string;
+            actorId: string;
+            action: string;
+            changes: Record<string, { from: unknown; to: unknown }> | null;
+            snapshot: { note: string; amountPaise: number } | null;
+          }>;
+        }
+      ).activity;
+      return activity
+        .filter((entry) => entry.entityId === expenseId)
+        .map(({ actorId, action, changes, snapshot }) => ({ actorId, action, changes, snapshot }));
+    };
+
+    const afterEdit = await updatedEntries();
+    const updated = afterEdit.find((entry) => entry.action === 'updated');
+    expect(updated?.actorId).toBe('user2');
+    expect(updated?.changes?.amountPaise).toEqual({ from: 100000, to: 10000 });
+    expect(updated?.changes?.note).toEqual({ from: 'edit me', to: 'edited note' });
+    expect(updated?.snapshot?.note).toBe('edited note');
+
+    const noop = await request('PUT', `/ledgers/${ledgerId}/expenses/${expenseId}`, 'tok-user1', {
+      paidById: 'user1',
+      participants: [
+        { userId: 'user1', sharePaise: 2500 },
+        { userId: 'user2', sharePaise: 7500 },
+      ],
+      amountPaise: 10000,
+      category: 'groceries',
+      note: 'edited note',
+      happenedOn: '2026-12-10',
+    });
+    expect(noop.status).toBe(200);
+    expect(await updatedEntries()).toEqual(afterEdit);
+
+    const beforeDeleteUser1 = await readNet('user1');
+    const deleted = await request(
+      'DELETE',
+      `/ledgers/${ledgerId}/expenses/${expenseId}`,
+      'tok-user1',
+    );
+    expect(deleted.status).toBe(200);
+    expect((await readNet('user1')) - beforeDeleteUser1).toBe(-7500);
+
+    const afterDelete = await updatedEntries();
+    const deletedEntry = afterDelete.find((entry) => entry.action === 'deleted');
+    expect(deletedEntry?.snapshot?.amountPaise).toBe(10000);
+    expect(deletedEntry?.snapshot?.note).toBe('edited note');
+
+    const listed = await request('GET', `/ledgers/${ledgerId}/expenses`, 'tok-user1');
+    const ids = (listed.json as { expenses: Array<{ id: string }> }).expenses.map(
+      (expense) => expense.id,
+    );
+    expect(ids).not.toContain(expenseId);
+
+    expect(
+      (await request('DELETE', `/ledgers/${ledgerId}/expenses/${expenseId}`, 'tok-user1')).status,
+    ).toBe(404);
+  });
+
+  it('keeps a former participant on an expense editable by active members only', async () => {
+    const createdLedger = await request('POST', '/ledgers', 'tok-user3', { name: 'Edit rules' });
+    const editLedgerId = (createdLedger.json as { id: string }).id;
+
+    const joinAs = async (token: string): Promise<void> => {
+      const invite = await request('POST', `/ledgers/${editLedgerId}/invites`, 'tok-user3');
+      const code = (invite.json as { code: string }).code;
+      expect((await request('POST', '/invites/accept', token, { code })).status).toBe(201);
+    };
+    await joinAs('tok-user1');
+    await joinAs('tok-user2');
+
+    const expense = await request('POST', `/ledgers/${editLedgerId}/expenses`, 'tok-user3', {
+      paidById: 'user3',
+      participants: [
+        { userId: 'user3', sharePaise: 4000 },
+        { userId: 'user1', sharePaise: 3000 },
+        { userId: 'user2', sharePaise: 3000 },
+      ],
+      amountPaise: 10000,
+      category: 'rent',
+      note: 'former edit check',
+      happenedOn: '2026-12-11',
+    });
+    expect(expense.status).toBe(201);
+    const expenseId = (expense.json as { id: string }).id;
+
+    opened.db
+      .update(membershipsTable)
+      .set({ status: 'former' })
+      .where(and(eq(membershipsTable.ledgerId, editLedgerId), eq(membershipsTable.userId, 'user2')))
+      .run();
+
+    // An active member may keep the former participant and change the amount.
+    const kept = await request(
+      'PUT',
+      `/ledgers/${editLedgerId}/expenses/${expenseId}`,
+      'tok-user3',
+      {
+        paidById: 'user3',
+        participants: [
+          { userId: 'user3', sharePaise: 4800 },
+          { userId: 'user1', sharePaise: 3600 },
+          { userId: 'user2', sharePaise: 3600 },
+        ],
+        amountPaise: 12000,
+        category: 'rent',
+        note: 'former edit check',
+        happenedOn: '2026-12-11',
+      },
+    );
+    expect(kept.status).toBe(200);
+
+    // Removing the former participant works, but adding them back does not.
+    const removed = await request(
+      'PUT',
+      `/ledgers/${editLedgerId}/expenses/${expenseId}`,
+      'tok-user1',
+      {
+        paidById: 'user3',
+        participants: [
+          { userId: 'user3', sharePaise: 6000 },
+          { userId: 'user1', sharePaise: 6000 },
+        ],
+        amountPaise: 12000,
+        category: 'rent',
+        note: 'former edit check',
+        happenedOn: '2026-12-11',
+      },
+    );
+    expect(removed.status).toBe(200);
+
+    const reAdded = await request(
+      'PUT',
+      `/ledgers/${editLedgerId}/expenses/${expenseId}`,
+      'tok-user3',
+      {
+        paidById: 'user3',
+        participants: [
+          { userId: 'user3', sharePaise: 4000 },
+          { userId: 'user1', sharePaise: 4000 },
+          { userId: 'user2', sharePaise: 4000 },
+        ],
+        amountPaise: 12000,
+        category: 'rent',
+        note: 'former edit check',
+        happenedOn: '2026-12-11',
+      },
+    );
+    expect(reAdded.status).toBe(400);
+
+    // The former member cannot edit at all.
+    const byFormer = await request(
+      'PUT',
+      `/ledgers/${editLedgerId}/expenses/${expenseId}`,
+      'tok-user2',
+      {
+        paidById: 'user3',
+        participantIds: ['user3', 'user1'],
+        amountPaise: 12000,
+        category: 'rent',
+        note: 'former edit check',
+        happenedOn: '2026-12-11',
+      },
+    );
+    expect(byFormer.status).toBe(403);
+  });
 });

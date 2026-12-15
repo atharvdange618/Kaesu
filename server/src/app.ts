@@ -3,6 +3,7 @@ import express, { type Express } from 'express';
 import { requireAuth, type ClerkUserFetcher, type TokenVerifier } from './auth/auth.js';
 import type { Db } from './db/client.js';
 import { ApiError, errorHandler } from './lib/errors.js';
+import { createActivityRouter } from './routes/activity.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createBalanceRouter } from './routes/balances.js';
 import { createExpenseRouter } from './routes/expenses.js';
@@ -33,6 +34,7 @@ export function createApp(deps: AppDeps): Express {
   app.use('/ledgers', auth, createExpenseRouter(deps.db));
   app.use('/ledgers', auth, createSettlementRouter(deps.db));
   app.use('/ledgers', auth, createBalanceRouter(deps.db));
+  app.use('/ledgers', auth, createActivityRouter(deps.db));
 
   app.use((_req, _res, next) => {
     next(ApiError.notFound());
