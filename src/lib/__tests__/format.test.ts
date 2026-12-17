@@ -5,6 +5,7 @@ import {
   formatDayMonth,
   formatMonthName,
   formatPaise,
+  kolkataDayOfMonth,
   paiseToRupeeText,
   parseAmountToPaise,
   toDateString,
@@ -84,5 +85,16 @@ describe('date helpers', () => {
     expect(formatMonthName('2026-12-05')).toBe('December');
     expect(formatMonthName('2026-06-05')).toBe('June');
     expect(formatMonthName('not-a-date')).toBe('not-a-date');
+  });
+});
+
+describe('kolkataDayOfMonth', () => {
+  it('reads the day of month in IST, not the local timezone', () => {
+    // 18:00 UTC on the 17th is 23:30 IST on the 17th.
+    expect(kolkataDayOfMonth(new Date('2026-12-17T18:00:00Z'))).toBe(17);
+    // 19:00 UTC on the 17th is 00:30 IST on the 18th.
+    expect(kolkataDayOfMonth(new Date('2026-12-17T19:00:00Z'))).toBe(18);
+    // A UTC morning on the 1st is already the 1st in IST.
+    expect(kolkataDayOfMonth(new Date('2027-01-01T00:30:00Z'))).toBe(1);
   });
 });

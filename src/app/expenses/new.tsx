@@ -37,15 +37,28 @@ function parseLocalDate(dateString: string): Date {
   return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
 }
 
+function singleParam(value: string | string[] | undefined): string {
+  return (Array.isArray(value) ? value[0] : value) ?? '';
+}
+
 export default function NewExpense() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const params = useLocalSearchParams<{
     ledgerId?: string | string[];
     expenseId?: string | string[];
+    paidBy?: string | string[];
+    participants?: string | string[];
+    category?: string | string[];
+    note?: string | string[];
   }>();
-  const ledgerId = (Array.isArray(params.ledgerId) ? params.ledgerId[0] : params.ledgerId) ?? '';
-  const expenseId =
-    (Array.isArray(params.expenseId) ? params.expenseId[0] : params.expenseId) ?? '';
+  const ledgerId = singleParam(params.ledgerId);
+  const expenseId = singleParam(params.expenseId);
+  // Prefill from a due-today recurring bill (D-004): payer, sharers,
+  // category, and note come from the template; the amount stays empty.
+  const prefillPaidBy = singleParam(params.paidBy);
+  const prefillParticipants = singleParam(params.participants);
+  const prefillCategory = singleParam(params.category);
+  const prefillNote = singleParam(params.note);
 
   if (!isLoaded) {
     return (
@@ -70,17 +83,35 @@ export default function NewExpense() {
     );
   }
 
-  return <ExpenseForm ledgerId={ledgerId} expenseId={expenseId} getToken={getToken} />;
+  return (
+    <ExpenseForm
+      ledgerId={ledgerId}
+      expenseId={expenseId}
+      getToken={getToken}
+      prefillPaidBy={prefillPaidBy}
+      prefillParticipants={prefillParticipants}
+      prefillCategory={prefillCategory}
+      prefillNote={prefillNote}
+    />
+  );
 }
 
 function ExpenseForm({
   ledgerId,
   expenseId,
   getToken,
+  prefillPaidBy,
+  prefillParticipants,
+  prefillCategory,
+  prefillNote,
 }: {
   ledgerId: string;
   expenseId: string;
   getToken: () => Promise<string | null>;
+  prefillPaidBy: string;
+  prefillParticipants: string;
+  prefillCategory: string;
+  prefillNote: string;
 }) {
   const router = useRouter();
   const { user } = useUser();
@@ -153,9 +184,15 @@ function ExpenseForm({
         setHappenedOn(parseLocalDate(existing.happenedOn));
         setNote(existing.note);
       } else {
+        const prefillIds = prefillParticipants
+          .split(',')
+          .filter((id) => active.some((member) => member.userId === id));
         setPaidById((previous) => {
           if (previous && active.some((member) => member.userId === previous)) {
             return previous;
+          }
+          if (prefillPaidBy && active.some((member) => member.userId === prefillPaidBy)) {
+            return prefillPaidBy;
           }
           const mine = active.find((member) => member.userId === currentUserId);
           return mine?.userId ?? active[0]?.userId ?? '';
@@ -163,8 +200,16 @@ function ExpenseForm({
         setParticipantIds((previous) =>
           previous.length > 0
             ? previous.filter((id) => active.some((member) => member.userId === id))
-            : active.map((member) => member.userId),
+            : prefillIds.length > 0
+              ? prefillIds
+              : active.map((member) => member.userId),
         );
+        if ((EXPENSE_CATEGORY_KEYS as readonly string[]).includes(prefillCategory)) {
+          setCategory(prefillCategory as ExpenseCategoryKey);
+        }
+        if (prefillNote) {
+          setNote(prefillNote);
+        }
       }
       setLoadState('ready');
     };
@@ -183,7 +228,17 @@ function ExpenseForm({
     return () => {
       cancelled = true;
     };
-  }, [getToken, ledgerId, expenseId, attempt, currentUserId]);
+  }, [
+    getToken,
+    ledgerId,
+    expenseId,
+    attempt,
+    currentUserId,
+    prefillPaidBy,
+    prefillParticipants,
+    prefillCategory,
+    prefillNote,
+  ]);
 
   const toggleParticipant = (userId: string): void => {
     setParticipantIds((previous) =>

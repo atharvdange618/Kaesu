@@ -489,6 +489,167 @@ describe('api client', () => {
     expect(calls[0]?.init?.method).toBe('DELETE');
   });
 
+  it('parses recurring templates, including null amounts and shares', async () => {
+    const { client } = makeClient(() =>
+      Promise.resolve(
+        jsonResponse(200, {
+          templates: [
+            {
+              id: 't1',
+              ledgerId: 'l1',
+              mode: 'fixed',
+              dueDay: 5,
+              amountPaise: 120000,
+              splitMode: 'equal',
+              paidById: 'u1',
+              paidByName: 'Atharv',
+              category: 'rent',
+              note: 'rent',
+              paused: false,
+              participantIds: ['u1', 'u2'],
+              participants: [
+                { userId: 'u1', sharePaise: 60000 },
+                { userId: 'u2', sharePaise: 60000 },
+              ],
+            },
+            {
+              id: 't2',
+              ledgerId: 'l1',
+              mode: 'variable',
+              dueDay: 7,
+              amountPaise: null,
+              splitMode: 'equal',
+              paidById: 'u2',
+              paidByName: 'Meera',
+              category: 'electricity',
+              note: '',
+              paused: true,
+              participantIds: ['u2'],
+              participants: [{ userId: 'u2', sharePaise: null }],
+            },
+          ],
+        }),
+      ),
+    );
+
+    const templates = await client.listTemplates('l1');
+
+    expect(templates).toHaveLength(2);
+    expect(templates[0]).toMatchObject({
+      id: 't1',
+      mode: 'fixed',
+      dueDay: 5,
+      amountPaise: 120000,
+      paused: false,
+      paidByName: 'Atharv',
+    });
+    expect(templates[0]?.participants.map((participant) => participant.sharePaise)).toEqual([
+      60000, 60000,
+    ]);
+    expect(templates[1]).toMatchObject({
+      id: 't2',
+      mode: 'variable',
+      amountPaise: null,
+      paused: true,
+    });
+    expect(templates[1]?.participants[0]?.sharePaise).toBeNull();
+  });
+
+  it('rejects a template whose mode is not fixed or variable', async () => {
+    const { client } = makeClient(() =>
+      Promise.resolve(
+        jsonResponse(200, {
+          templates: [
+            {
+              id: 't1',
+              ledgerId: 'l1',
+              mode: 'sometimes',
+              dueDay: 5,
+              amountPaise: 100,
+              splitMode: 'equal',
+              paidById: 'u1',
+              paidByName: 'Atharv',
+              category: 'rent',
+              note: '',
+              paused: false,
+              participantIds: ['u1'],
+              participants: [{ userId: 'u1', sharePaise: 100 }],
+            },
+          ],
+        }),
+      ),
+    );
+
+    await expect(client.listTemplates('l1')).rejects.toBeInstanceOf(ApiClientError);
+  });
+
+  it('posts a fixed template payload and a variable one without an amount', async () => {
+    const { client, calls } = makeClient((call) =>
+      Promise.resolve(jsonResponse(call.init?.method === 'POST' ? 201 : 200, { id: 't1' })),
+    );
+
+    const fixed = await client.createTemplate('l1', {
+      mode: 'fixed',
+      dueDay: 5,
+      amountPaise: 120000,
+      splitMode: 'equal',
+      paidById: 'u1',
+      category: 'rent',
+      note: 'rent',
+      participantIds: ['u1', 'u2'],
+    });
+    expect(fixed).toEqual({ id: 't1' });
+    expect(calls[0]?.url).toBe('http://api.test/ledgers/l1/templates');
+    const fixedBody: unknown = calls[0]?.init?.body;
+    if (typeof fixedBody !== 'string') {
+      throw new Error('expected a JSON string body');
+    }
+    expect(JSON.parse(fixedBody) as unknown).toEqual({
+      mode: 'fixed',
+      dueDay: 5,
+      amountPaise: 120000,
+      splitMode: 'equal',
+      paidById: 'u1',
+      category: 'rent',
+      note: 'rent',
+      participantIds: ['u1', 'u2'],
+    });
+
+    await client.createTemplate('l1', {
+      mode: 'variable',
+      dueDay: 7,
+      paidById: 'u2',
+      category: 'electricity',
+      note: '',
+      participantIds: ['u2'],
+    });
+    const variableBody: unknown = calls[1]?.init?.body;
+    if (typeof variableBody !== 'string') {
+      throw new Error('expected a JSON string body');
+    }
+    expect(JSON.parse(variableBody) as unknown).not.toHaveProperty('amountPaise');
+  });
+
+  it('pauses and resumes a template', async () => {
+    const { client, calls } = makeClient((call) =>
+      Promise.resolve(
+        jsonResponse(200, {
+          id: 't1',
+          paused: call.url.endsWith('/pause'),
+        }),
+      ),
+    );
+
+    const paused = await client.pauseTemplate('l1', 't1');
+    const resumed = await client.resumeTemplate('l1', 't1');
+
+    expect(paused).toEqual({ id: 't1', paused: true });
+    expect(resumed).toEqual({ id: 't1', paused: false });
+    expect(calls[0]?.url).toBe('http://api.test/ledgers/l1/templates/t1/pause');
+    expect(calls[0]?.init?.method).toBe('POST');
+    expect(calls[1]?.url).toBe('http://api.test/ledgers/l1/templates/t1/resume');
+  });
+
   it('parses activity entries with snapshots and old-to-new changes', async () => {
     const { client, calls } = makeClient(() =>
       Promise.resolve(

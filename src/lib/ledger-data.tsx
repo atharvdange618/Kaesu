@@ -22,6 +22,7 @@ import {
   type LedgerDetail,
   type LedgerMember,
   type LedgerSummary,
+  type RecurringTemplate,
   type Settlement,
   type SyncedUser,
 } from '@/lib/api';
@@ -50,6 +51,7 @@ export interface LedgerReadyData {
   balances: LedgerBalances;
   expenses: Expense[];
   settlements: Settlement[];
+  templates: RecurringTemplate[];
   allExpenses: TaggedExpense[];
   allSettlements: TaggedSettlement[];
   allActivity: TaggedActivity[];
@@ -123,23 +125,31 @@ export function LedgerDataProvider({ children }: { children: ReactNode }) {
       }
 
       const nameById = new Map(ledgers.map((ledger) => [ledger.id, ledger.name]));
-      const [detail, balances, currentExpenses, currentSettlements, currentActivity, otherData] =
-        await Promise.all([
-          client.getLedger(selected.id),
-          client.getBalances(selected.id),
-          client.getExpenses(selected.id),
-          client.getSettlements(selected.id),
-          client.getActivity(selected.id),
-          Promise.all(
-            ledgers
-              .filter((ledger) => ledger.id !== selected.id)
-              .map(async (ledger) => ({
-                expenses: await client.getExpenses(ledger.id),
-                settlements: await client.getSettlements(ledger.id),
-                activity: await client.getActivity(ledger.id),
-              })),
-          ),
-        ]);
+      const [
+        detail,
+        balances,
+        currentExpenses,
+        currentSettlements,
+        currentActivity,
+        currentTemplates,
+        otherData,
+      ] = await Promise.all([
+        client.getLedger(selected.id),
+        client.getBalances(selected.id),
+        client.getExpenses(selected.id),
+        client.getSettlements(selected.id),
+        client.getActivity(selected.id),
+        client.listTemplates(selected.id),
+        Promise.all(
+          ledgers
+            .filter((ledger) => ledger.id !== selected.id)
+            .map(async (ledger) => ({
+              expenses: await client.getExpenses(ledger.id),
+              settlements: await client.getSettlements(ledger.id),
+              activity: await client.getActivity(ledger.id),
+            })),
+        ),
+      ]);
 
       const taggedCurrent = currentExpenses.map((expense) => ({
         ...expense,
@@ -195,6 +205,7 @@ export function LedgerDataProvider({ children }: { children: ReactNode }) {
             balances,
             expenses: currentExpenses,
             settlements: currentSettlements,
+            templates: currentTemplates,
             allExpenses,
             allSettlements,
             allActivity,

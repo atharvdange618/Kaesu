@@ -782,4 +782,265 @@ describe('kaesu server api', () => {
     );
     expect(byFormer.status).toBe(403);
   });
+
+  describe('recurring templates', () => {
+    let templateLedgerId = '';
+
+    async function makeTemplateLedger(): Promise<string> {
+      const created = await request('POST', '/ledgers', 'tok-user1', { name: 'Template Flat' });
+      const id = (created.json as { id: string }).id;
+      const invite = await request('POST', `/ledgers/${id}/invites`, 'tok-user1');
+      const code = (invite.json as { code: string }).code;
+      await request('POST', '/invites/accept', 'tok-user2', { code });
+      return id;
+    }
+
+    const fixedTemplate = {
+      mode: 'fixed',
+      dueDay: 5,
+      amountPaise: 120000,
+      splitMode: 'equal',
+      paidById: 'user1',
+      category: 'rent',
+      note: 'rent',
+      participantIds: ['user1', 'user2'],
+    };
+
+    it('creates a fixed template with computed equal shares and lists it', async () => {
+      templateLedgerId = await makeTemplateLedger();
+
+      const created = await request(
+        'POST',
+        `/ledgers/${templateLedgerId}/templates`,
+        'tok-user1',
+        fixedTemplate,
+      );
+      expect(created.status).toBe(201);
+      const templateId = (created.json as { id: string }).id;
+
+      const list = await request('GET', `/ledgers/${templateLedgerId}/templates`, 'tok-user2');
+      expect(list.status).toBe(200);
+      const items = (
+        list.json as {
+          templates: Array<{
+            id: string;
+            mode: string;
+            dueDay: number;
+            amountPaise: number;
+            paused: boolean;
+            paidByName: string;
+            participantIds: string[];
+            participants: Array<{ userId: string; sharePaise: number | null }>;
+          }>;
+        }
+      ).templates;
+      expect(items).toHaveLength(1);
+      const template = items[0];
+      expect(template?.id).toBe(templateId);
+      expect(template?.mode).toBe('fixed');
+      expect(template?.dueDay).toBe(5);
+      expect(template?.amountPaise).toBe(120000);
+      expect(template?.paused).toBe(false);
+      expect(template?.paidByName).toBe('Atharv');
+      expect(template?.participantIds).toEqual(['user1', 'user2']);
+      expect(template?.participants.map((participant) => participant.sharePaise)).toEqual([
+        60000, 60000,
+      ]);
+    });
+
+    it('stores null shares on a variable template', async () => {
+      const created = await request('POST', `/ledgers/${templateLedgerId}/templates`, 'tok-user1', {
+        mode: 'variable',
+        dueDay: 7,
+        paidById: 'user2',
+        category: 'electricity',
+        note: 'electricity',
+        participantIds: ['user1', 'user2'],
+      });
+      expect(created.status).toBe(201);
+
+      const list = await request('GET', `/ledgers/${templateLedgerId}/templates`, 'tok-user1');
+      const items = (
+        list.json as {
+          templates: Array<{
+            mode: string;
+            amountPaise: number | null;
+            paidByName: string;
+            participants: Array<{ sharePaise: number | null }>;
+          }>;
+        }
+      ).templates;
+      const variable = items.find((item) => item.mode === 'variable');
+      expect(variable?.amountPaise).toBeNull();
+      expect(variable?.paidByName).toBe('Meera');
+      expect(variable?.participants.every((p) => p.sharePaise === null)).toBe(true);
+    });
+
+    it('rejects malformed template bodies', async () => {
+      const cases: Array<Record<string, unknown>> = [
+        { ...fixedTemplate, amountPaise: undefined }, // fixed without amount
+        { ...fixedTemplate, mode: 'variable' }, // variable with amount
+        {
+          ...fixedTemplate,
+          mode: 'variable',
+          amountPaise: undefined,
+          splitMode: 'exact',
+          participants: [
+            { userId: 'user1', sharePaise: 60000 },
+            { userId: 'user2', sharePaise: 60000 },
+          ],
+          participantIds: undefined,
+        }, // variable with exact split
+        { ...fixedTemplate, participantIds: undefined, participants: undefined }, // neither shape
+        {
+          ...fixedTemplate,
+          participantIds: undefined,
+          participants: [
+            { userId: 'user1', sharePaise: 60000 },
+            { userId: 'user2', sharePaise: 50000 },
+          ],
+        }, // exact shares that do not sum to the amount
+        { ...fixedTemplate, dueDay: 29 }, // due day out of range
+        { ...fixedTemplate, participantIds: ['user1', 'user3'] }, // non-member participant
+      ];
+      for (const body of cases) {
+        const res = await request(
+          'POST',
+          `/ledgers/${templateLedgerId}/templates`,
+          'tok-user1',
+          body,
+        );
+        expect(res.status).toBe(400);
+      }
+    });
+
+    it('edits a template: amount change recomputes equal shares, exact revalidates', async () => {
+      const list = await request('GET', `/ledgers/${templateLedgerId}/templates`, 'tok-user1');
+      const items = (
+        list.json as { templates: Array<{ id: string; mode: string; amountPaise: number }> }
+      ).templates;
+      const fixed = items.find((item) => item.mode === 'fixed');
+      expect(fixed).toBeDefined();
+      const templateId = fixed?.id as string;
+
+      // Any active member may edit; a bigger amount recomputes equal shares.
+      const edited = await request(
+        'PUT',
+        `/ledgers/${templateLedgerId}/templates/${templateId}`,
+        'tok-user2',
+        { ...fixedTemplate, amountPaise: 150000, note: 'rent v2' },
+      );
+      expect(edited.status).toBe(200);
+
+      const after = await request('GET', `/ledgers/${templateLedgerId}/templates`, 'tok-user1');
+      const updated = (
+        after.json as {
+          templates: Array<{
+            id: string;
+            amountPaise: number;
+            note: string;
+            participants: Array<{ sharePaise: number | null }>;
+          }>;
+        }
+      ).templates.find((item) => item.id === templateId);
+      expect(updated?.amountPaise).toBe(150000);
+      expect(updated?.note).toBe('rent v2');
+      expect(updated?.participants.map((participant) => participant.sharePaise)).toEqual([
+        75000, 75000,
+      ]);
+
+      // Switching to exact stores the entered shares.
+      const toExact = await request(
+        'PUT',
+        `/ledgers/${templateLedgerId}/templates/${templateId}`,
+        'tok-user1',
+        {
+          ...fixedTemplate,
+          amountPaise: 150000,
+          splitMode: 'exact',
+          participantIds: undefined,
+          participants: [
+            { userId: 'user1', sharePaise: 100000 },
+            { userId: 'user2', sharePaise: 50000 },
+          ],
+        },
+      );
+      expect(toExact.status).toBe(200);
+
+      const exactList = await request('GET', `/ledgers/${templateLedgerId}/templates`, 'tok-user1');
+      const exactTemplate = (
+        exactList.json as {
+          templates: Array<{
+            id: string;
+            splitMode: string;
+            participants: Array<{ sharePaise: number | null }>;
+          }>;
+        }
+      ).templates.find((item) => item.id === templateId);
+      expect(exactTemplate?.splitMode).toBe('exact');
+      expect(exactTemplate?.participants.map((participant) => participant.sharePaise)).toEqual([
+        100000, 50000,
+      ]);
+    });
+
+    it('pauses and resumes a template', async () => {
+      const list = await request('GET', `/ledgers/${templateLedgerId}/templates`, 'tok-user1');
+      const items = (list.json as { templates: Array<{ id: string; mode: string }> }).templates;
+      const templateId = items.find((item) => item.mode === 'fixed')?.id as string;
+
+      const paused = await request(
+        'POST',
+        `/ledgers/${templateLedgerId}/templates/${templateId}/pause`,
+        'tok-user2',
+      );
+      expect(paused.status).toBe(200);
+      expect((paused.json as { paused: boolean }).paused).toBe(true);
+
+      const resumed = await request(
+        'POST',
+        `/ledgers/${templateLedgerId}/templates/${templateId}/resume`,
+        'tok-user2',
+      );
+      expect(resumed.status).toBe(200);
+      expect((resumed.json as { paused: boolean }).paused).toBe(false);
+    });
+
+    it('hides templates from non-members and blocks former members from changes', async () => {
+      expect(
+        (await request('GET', `/ledgers/${templateLedgerId}/templates`, 'tok-user3')).status,
+      ).toBe(404);
+      expect(
+        (
+          await request(
+            'POST',
+            `/ledgers/${templateLedgerId}/templates`,
+            'tok-user3',
+            fixedTemplate,
+          )
+        ).status,
+      ).toBe(404);
+
+      opened.db
+        .update(membershipsTable)
+        .set({ status: 'former', leftAt: new Date() })
+        .where(
+          and(
+            eq(membershipsTable.ledgerId, templateLedgerId),
+            eq(membershipsTable.userId, 'user2'),
+          ),
+        )
+        .run();
+
+      const list = await request('GET', `/ledgers/${templateLedgerId}/templates`, 'tok-user2');
+      expect(list.status).toBe(200); // former members can still view
+
+      const byFormer = await request(
+        'POST',
+        `/ledgers/${templateLedgerId}/templates`,
+        'tok-user2',
+        fixedTemplate,
+      );
+      expect(byFormer.status).toBe(403);
+    });
+  });
 });

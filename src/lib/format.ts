@@ -43,6 +43,15 @@ export function paiseToRupeeText(amountPaise: number): string {
   return paise === 0 ? `${sign}${rupees}` : `${sign}${rupees}.${String(paise).padStart(2, '0')}`;
 }
 
+/**
+ * Current day of month in IST. Recurring due days follow Indian time
+ * (D-015, D-017), not the device's clock timezone.
+ */
+export function kolkataDayOfMonth(now: Date = new Date()): number {
+  const iso = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  return Number(iso.slice(8, 10));
+}
+
 const dayFormatter = new Intl.DateTimeFormat('en-IN', {
   day: 'numeric',
   month: 'short',

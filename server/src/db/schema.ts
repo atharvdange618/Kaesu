@@ -155,6 +155,104 @@ export const settlements = sqliteTable(
 );
 
 /**
+ * Monthly recurring templates (decisions D-004, D-017). Fixed templates
+ * auto-log on their due day through `templateRuns`; variable templates remind
+ * the payer to enter the amount. `amountPaise` is required for fixed and
+ * null for variable. `splitMode` remembers whether shares were computed
+ * (equal) or entered (exact) so an amount edit recomputes or revalidates
+ * them (D-022 consequence).
+ */
+export const templates = sqliteTable(
+  'templates',
+  {
+    id: text('id').primaryKey(),
+    ledgerId: text('ledger_id')
+      .notNull()
+      .references(() => ledgers.id, { onDelete: 'cascade' }),
+    mode: text('mode', { enum: ['fixed', 'variable'] }).notNull(),
+    dueDay: integer('due_day').notNull(),
+    amountPaise: integer('amount_paise'),
+    splitMode: text('split_mode', { enum: ['equal', 'exact'] })
+      .notNull()
+      .default('equal'),
+    paidById: text('paid_by_id')
+      .notNull()
+      .references(() => users.id),
+    category: text('category', { enum: EXPENSE_CATEGORIES }).notNull(),
+    note: text('note').notNull().default(''),
+    paused: integer('paused', { mode: 'boolean' }).notNull().default(false),
+    createdById: text('created_by_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestampMs('created_at'),
+    updatedAt: timestampMs('updated_at'),
+  },
+  (table) => [
+    index('templates_ledger_idx').on(table.ledgerId),
+    check('templates_mode_check', sql`${table.mode} in ('fixed', 'variable')`),
+    check('templates_due_day_check', sql`${table.dueDay} between 1 and 28`),
+    check(
+      'templates_amount_check',
+      sql`(${table.mode} = 'fixed' and ${table.amountPaise} > 0) or (${table.mode} = 'variable' and ${table.amountPaise} is null)`,
+    ),
+    check('templates_split_mode_check', sql`${table.splitMode} in ('equal', 'exact')`),
+    check('templates_category_check', sql`${table.category} in (${sql.raw(categoryList)})`),
+  ],
+);
+
+/**
+ * Pinned participant list per template. `sharePaise` is null while the
+ * template is variable (shares depend on the amount the payer enters) and
+ * set for fixed templates: computed for equal, entered and sum-validated
+ * for exact. The sum-equals-amount invariant lives in code and tests,
+ * same as expenses.
+ */
+export const templateParticipants = sqliteTable(
+  'template_participants',
+  {
+    templateId: text('template_id')
+      .notNull()
+      .references(() => templates.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    position: integer('position').notNull(),
+    sharePaise: integer('share_paise'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.templateId, table.userId] }),
+    index('template_participants_user_idx').on(table.userId),
+    check(
+      'template_participants_share_check',
+      sql`${table.sharePaise} is null or ${table.sharePaise} > 0`,
+    ),
+  ],
+);
+
+/**
+ * One row per auto-logged occurrence. The primary key on template plus due
+ * date is the idempotency guarantee D-017 asks for: a repeated cron run in
+ * the same month fails the insert instead of logging a second expense.
+ */
+export const templateRuns = sqliteTable(
+  'template_runs',
+  {
+    templateId: text('template_id')
+      .notNull()
+      .references(() => templates.id, { onDelete: 'cascade' }),
+    dueDate: text('due_date').notNull(), // YYYY-MM-DD, decision D-011
+    expenseId: text('expense_id')
+      .notNull()
+      .references(() => expenses.id),
+    loggedAt: timestampMs('logged_at'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.templateId, table.dueDate] }),
+    index('template_runs_expense_idx').on(table.expenseId),
+  ],
+);
+
+/**
  * Append-only audit feed (decision D-006). Rows are never updated or deleted
  * through the API. `snapshotJson` holds the full entry after the change (the
  * full removed entry for deletes); `changesJson` holds old-to-new per field

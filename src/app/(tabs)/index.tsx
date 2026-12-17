@@ -15,8 +15,9 @@ import {
 import { Avatar } from '@/components/Avatar';
 import { ExpenseRow } from '@/components/ExpenseRow';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
+import { labelOfCategory } from '@/lib/categories';
 import { ledgerErrorMessage, useLedgerData } from '@/lib/ledger-data';
-import { formatPaise } from '@/lib/format';
+import { formatPaise, kolkataDayOfMonth } from '@/lib/format';
 
 const RECENT_LIMIT = 5;
 
@@ -202,7 +203,7 @@ function HomeScreen() {
     );
   }
 
-  const { ledger, ledgers, members, balances, expenses } = data.state.data;
+  const { ledger, ledgers, members, balances, expenses, templates } = data.state.data;
 
   const nameById = new Map(members.map((member) => [member.userId, member.name]));
   const nameOf = (userId: string): string =>
@@ -214,6 +215,18 @@ function HomeScreen() {
   const myPosition = balances.positions.find((position) => position.userId === currentUserId);
   const myNet = myPosition?.netPaise ?? 0;
   const myStatus = members.find((member) => member.userId === currentUserId)?.status;
+
+  // Variable bills whose due day is today (IST, D-017) nag the payer in app;
+  // push notifications land with the Expo push slice (D-020).
+  const dueTodayTemplates =
+    myStatus === 'active'
+      ? templates.filter(
+          (template) =>
+            template.mode === 'variable' &&
+            !template.paused &&
+            template.dueDay === kolkataDayOfMonth(),
+        )
+      : [];
 
   const largestTransfer = (direction: 'in' | 'out') =>
     balances.transfers
@@ -311,6 +324,35 @@ function HomeScreen() {
               You are a former member of this ledger. You can see balances and settle up, but you
               cannot add expenses or invite people.
             </Text>
+          </View>
+        ) : null}
+
+        {dueTodayTemplates.length > 0 ? (
+          <View style={styles.section}>
+            <Text style={styles.caption}>Due today</Text>
+            {dueTodayTemplates.map((template) => (
+              <View key={template.id} style={styles.card}>
+                <Text style={styles.cardText}>
+                  {labelOfCategory(template.category)} is due today
+                  {template.note ? ` · ${template.note}` : ''}.
+                </Text>
+                <Text style={styles.meta}>
+                  {`Usually paid by ${template.paidById === currentUserId ? 'you' : template.paidByName} · ${template.participantIds.length} share it`}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Log ${labelOfCategory(template.category)}`}
+                  onPress={() =>
+                    router.push(
+                      `/expenses/new?ledgerId=${encodeURIComponent(ledger.id)}&paidBy=${encodeURIComponent(template.paidById)}&participants=${encodeURIComponent(template.participantIds.join(','))}&category=${encodeURIComponent(template.category)}&note=${encodeURIComponent(template.note)}` as Href,
+                    )
+                  }
+                  style={({ pressed }) => [styles.dueTodayButton, pressed && styles.pressed]}
+                >
+                  <Text style={styles.dueTodayButtonText}>Log it</Text>
+                </Pressable>
+              </View>
+            ))}
           </View>
         ) : null}
 
@@ -464,22 +506,41 @@ function HomeScreen() {
             <Text style={styles.meta}>Tap a ledger to switch. Home reloads on it.</Text>
 
             {myStatus === 'active' ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Invite to ${ledger.name}`}
-                onPress={() => {
-                  setDrawerOpen(false);
-                  router.push(`/invites?ledgerId=${encodeURIComponent(ledger.id)}` as Href);
-                }}
-                style={({ pressed }) => [
-                  styles.drawerInviteRow,
-                  styles.drawerInviteRowTop,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.drawerInviteText}>Invite to {ledger.name}</Text>
-                <Text style={styles.chevron}>›</Text>
-              </Pressable>
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Invite to ${ledger.name}`}
+                  onPress={() => {
+                    setDrawerOpen(false);
+                    router.push(`/invites?ledgerId=${encodeURIComponent(ledger.id)}` as Href);
+                  }}
+                  style={({ pressed }) => [
+                    styles.drawerInviteRow,
+                    styles.drawerInviteRowTop,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.drawerInviteText}>Invite to {ledger.name}</Text>
+                  <Text style={styles.chevron}>›</Text>
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Recurring bills"
+                  onPress={() => {
+                    setDrawerOpen(false);
+                    router.push(`/recurring?ledgerId=${encodeURIComponent(ledger.id)}` as Href);
+                  }}
+                  style={({ pressed }) => [
+                    styles.drawerInviteRow,
+                    styles.drawerInviteRowTop,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.drawerInviteText}>Recurring bills</Text>
+                  <Text style={styles.chevron}>›</Text>
+                </Pressable>
+              </>
             ) : null}
 
             <View style={styles.drawerSpacer} />
@@ -674,6 +735,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: 44,
     paddingHorizontal: spacing.md,
+  },
+  dueTodayButton: {
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: colors.accent,
+    borderRadius: radius.pill,
+    justifyContent: 'center',
+    marginTop: spacing.sm,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+  },
+  dueTodayButtonText: {
+    color: colors.card,
+    fontSize: 13,
+    fontWeight: '700',
   },
   settleButtonText: {
     color: colors.accent,

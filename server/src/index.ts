@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { createClerkTokenVerifier, createClerkUserFetcher } from './auth/auth.js';
 import { createApp } from './app.js';
 import { openDatabase } from './db/client.js';
+import { startTemplateScheduler } from './services/recurring.js';
 
 try {
   process.loadEnvFile(join(process.cwd(), '..', '.env'));
@@ -41,3 +42,5 @@ const app = createApp({
 app.listen(env.PORT, () => {
   console.log(`kaesu-server listening on port ${env.PORT}`);
 });
+
+startTemplateScheduler(db);

@@ -182,6 +182,36 @@ export interface CreateSettlementInput {
   utr?: string;
 }
 
+export interface RecurringTemplate {
+  id: string;
+  ledgerId: string;
+  mode: 'fixed' | 'variable';
+  dueDay: number;
+  amountPaise: number | null;
+  splitMode: 'equal' | 'exact';
+  paidById: string;
+  paidByName: string;
+  category: string;
+  note: string;
+  paused: boolean;
+  participantIds: string[];
+  /** Stored share in paise; null while the template is variable (D-022). */
+  participants: Array<{ userId: string; sharePaise: number | null }>;
+}
+
+export interface TemplateInput {
+  mode: 'fixed' | 'variable';
+  dueDay: number;
+  /** Required for fixed templates, omitted for variable ones (D-017). */
+  amountPaise?: number;
+  splitMode?: 'equal' | 'exact';
+  paidById: string;
+  category: string;
+  note: string;
+  participantIds?: string[];
+  participants?: ExpenseParticipantInput[];
+}
+
 export interface KaesuApi {
   syncUser(): Promise<SyncedUser>;
   setMyUpiId(upiId: string): Promise<SyncedUser>;
@@ -204,6 +234,15 @@ export interface KaesuApi {
   createSettlement(ledgerId: string, input: CreateSettlementInput): Promise<{ id: string }>;
   getSettlements(ledgerId: string): Promise<Settlement[]>;
   getActivity(ledgerId: string): Promise<ActivityEntry[]>;
+  listTemplates(ledgerId: string): Promise<RecurringTemplate[]>;
+  createTemplate(ledgerId: string, input: TemplateInput): Promise<{ id: string }>;
+  updateTemplate(
+    ledgerId: string,
+    templateId: string,
+    input: TemplateInput,
+  ): Promise<{ id: string }>;
+  pauseTemplate(ledgerId: string, templateId: string): Promise<{ id: string; paused: boolean }>;
+  resumeTemplate(ledgerId: string, templateId: string): Promise<{ id: string; paused: boolean }>;
 }
 
 function parseSyncedUser(record: Record<string, unknown>, status: number): SyncedUser {
@@ -290,6 +329,18 @@ function numberField(record: Record<string, unknown>, key: string, status: numbe
   return value;
 }
 
+function nullableNumberField(
+  record: Record<string, unknown>,
+  key: string,
+  status: number,
+): number | null {
+  const value = record[key];
+  if (value === null || (typeof value === 'number' && Number.isFinite(value))) {
+    return value;
+  }
+  throw malformed(status);
+}
+
 function booleanField(record: Record<string, unknown>, key: string, status: number): boolean {
   const value = record[key];
   if (typeof value !== 'boolean') {
@@ -359,6 +410,46 @@ function membershipStatus(value: string, status: number): 'active' | 'former' {
     return value;
   }
   throw malformed(status);
+}
+
+function templateMode(value: string, status: number): 'fixed' | 'variable' {
+  if (value === 'fixed' || value === 'variable') {
+    return value;
+  }
+  throw malformed(status);
+}
+
+function splitMode(value: string, status: number): 'equal' | 'exact' {
+  if (value === 'equal' || value === 'exact') {
+    return value;
+  }
+  throw malformed(status);
+}
+
+function parseRecurringTemplate(
+  record: Record<string, unknown>,
+  status: number,
+): RecurringTemplate {
+  return {
+    id: stringField(record, 'id', status),
+    ledgerId: stringField(record, 'ledgerId', status),
+    mode: templateMode(stringField(record, 'mode', status), status),
+    dueDay: numberField(record, 'dueDay', status),
+    amountPaise: nullableNumberField(record, 'amountPaise', status),
+    splitMode: splitMode(stringField(record, 'splitMode', status), status),
+    paidById: stringField(record, 'paidById', status),
+    paidByName: stringField(record, 'paidByName', status),
+    category: stringField(record, 'category', status),
+    note: stringField(record, 'note', status),
+    paused: booleanField(record, 'paused', status),
+    participantIds: stringArrayField(record, 'participantIds', status),
+    participants: recordsOf(arrayField(record, 'participants', status), status).map(
+      (participant) => ({
+        userId: stringField(participant, 'userId', status),
+        sharePaise: nullableNumberField(participant, 'sharePaise', status),
+      }),
+    ),
+  };
 }
 
 function fallbackMessage(status: number): string {
@@ -740,6 +831,57 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
         note: stringField(expense, 'note', 200),
         happenedOn: stringField(expense, 'happenedOn', 200),
       }));
+    },
+
+    async listTemplates(ledgerId: string): Promise<RecurringTemplate[]> {
+      const body = await request(`/ledgers/${encodeURIComponent(ledgerId)}/templates`);
+      const record = body as Record<string, unknown>;
+      return recordsOf(arrayField(record, 'templates', 200), 200).map((template) =>
+        parseRecurringTemplate(template, 200),
+      );
+    },
+
+    async createTemplate(ledgerId: string, input: TemplateInput): Promise<{ id: string }> {
+      const body = await request(`/ledgers/${encodeURIComponent(ledgerId)}/templates`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+      const record = body as Record<string, unknown>;
+      return { id: stringField(record, 'id', 201) };
+    },
+
+    async updateTemplate(
+      ledgerId: string,
+      templateId: string,
+      input: TemplateInput,
+    ): Promise<{ id: string }> {
+      const path = `/ledgers/${encodeURIComponent(ledgerId)}/templates/${encodeURIComponent(templateId)}`;
+      const body = await request(path, {
+        method: 'PUT',
+        body: JSON.stringify(input),
+      });
+      const record = body as Record<string, unknown>;
+      return { id: stringField(record, 'id', 200) };
+    },
+
+    async pauseTemplate(
+      ledgerId: string,
+      templateId: string,
+    ): Promise<{ id: string; paused: boolean }> {
+      const path = `/ledgers/${encodeURIComponent(ledgerId)}/templates/${encodeURIComponent(templateId)}/pause`;
+      const body = await request(path, { method: 'POST' });
+      const record = body as Record<string, unknown>;
+      return { id: stringField(record, 'id', 200), paused: booleanField(record, 'paused', 200) };
+    },
+
+    async resumeTemplate(
+      ledgerId: string,
+      templateId: string,
+    ): Promise<{ id: string; paused: boolean }> {
+      const path = `/ledgers/${encodeURIComponent(ledgerId)}/templates/${encodeURIComponent(templateId)}/resume`;
+      const body = await request(path, { method: 'POST' });
+      const record = body as Record<string, unknown>;
+      return { id: stringField(record, 'id', 200), paused: booleanField(record, 'paused', 200) };
     },
   };
 }
