@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 120" role="img" aria-labelledby="title">
+  <title id="title">Kaesu</title>
+  <rect width="120" height="120" rx="28" fill="#294431" />
+  <g transform="scale(.1171875)" fill="none" stroke="#f0f5e9" stroke-linecap="round" stroke-linejoin="round" stroke-width="126">
+    <path d="M264 210v604" />
+    <path d="m760 236-444 276 444 276" />
+  </g>
+  <circle cx="37.03125" cy="60" r="3.6328125" fill="#efcf73" />
+  <text x="144" y="84" fill="#294431" font-family="Georgia, 'Times New Roman', serif" font-size="66" font-weight="700" letter-spacing="-1.8">Kaesu</text>
+</svg>

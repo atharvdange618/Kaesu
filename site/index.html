@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="48x48" href="assets/favicon.png" />
+    <link rel="icon" type="image/x-icon" href="assets/favicon.ico" />
+    <link rel="stylesheet" href="styles.css" />
+    <title>Kaesu: shared expense ledgers for roommates and friends</title>
+    <meta
+      name="description"
+      content="Kaesu splits shared bills for flatmates and friend groups and always shows who owes whom."
+    />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="index.html"
+          ><img src="assets/kaesu-lockup.svg" alt="Kaesu home"
+        /></a>
+        <nav>
+          <a href="#features">Features</a><a href="#faq">FAQ</a
+          ><a class="legal" href="privacy.html">Privacy</a
+          ><a class="legal" href="terms.html">Terms</a
+          ><a class="keep navbtn" href="#how">How it works</a>
+        </nav>
+      </div>
+    </header>
+    <main>
+      <div class="wrap hero">
+        <div>
+          <h1>Who owes whom, always current.</h1>
+          <p class="lead">
+            One person pays the bill. Kaesu splits it among the people who shared it and keeps a
+            single ledger for your home or group. No month-end math.
+          </p>
+          <p>
+            <a class="btn" href="#how">See how it works</a
+            ><a class="btn ghost" href="https://github.com/atharvdange618/kaesu">View on GitHub</a>
+          </p>
+          <p class="fine">Android only. Amounts in rupees.</p>
+        </div>
+        <div class="ledger" aria-label="Example ledger">
+          <div class="top"><span>Flat 402</span><span>December</span></div>
+          <div class="big owed">You are owed ₹14,300</div>
+          <div class="top">Across 3 housemates</div>
+          <div class="row">
+            <span>Rent<small>Paid by you · 3 shared</small></span
+            ><span>₹24,000</span>
+          </div>
+          <div class="row">
+            <span>Electricity<small>Paid by Meera · 3 shared</small></span
+            ><span>₹1,860</span>
+          </div>
+          <div class="row">
+            <span>Groceries<small>Paid by Rohan · 3 shared</small></span
+            ><span>₹3,240</span>
+          </div>
+          <div class="settle"><span>Meera pays you</span><strong class="owed">₹7,840</strong></div>
+          <div class="settle"><span>Rohan pays you</span><strong class="owed">₹6,460</strong></div>
+        </div>
+      </div>
+
+      <section id="features" class="features-section">
+        <div class="wrap features-layout">
+          <div class="section-intro">
+            <h2>One shared ledger. A clear balance for everyone.</h2>
+            <p>
+              Split the bills that come with living together. Each person can see what was paid, how
+              it was shared and what still needs settling.
+            </p>
+            <a class="text-link" href="#how">See how a bill becomes a balance</a>
+          </div>
+          <div class="feature-list">
+            <article class="feature-row">
+              <div>
+                <h3>One ledger per home, not per pair</h3>
+                <p>
+                  Share it with an invite link. A bill split across three or more people lives in
+                  one place, so nobody adds separate ledgers up at month end.
+                </p>
+              </div>
+            </article>
+            <article class="feature-row">
+              <div>
+                <h3>Splits that fit real life</h3>
+                <p>
+                  Use equal or exact amounts. The payer can sit outside the split, and people who
+                  join later start with a clean balance.
+                </p>
+              </div>
+            </article>
+            <article class="feature-row">
+              <div>
+                <h3>Fewer transfers to settle up</h3>
+                <p>
+                  Kaesu nets expenses and settlements, then shows the payments that clear the ledger
+                  with the fewest transfers.
+                </p>
+              </div>
+            </article>
+            <article class="feature-row">
+              <div>
+                <h3>UPI when you are ready to pay</h3>
+                <p>
+                  Open your UPI app with the amount and payee filled in. The ledger changes only
+                  after you return and confirm the payment.
+                </p>
+              </div>
+            </article>
+            <article class="feature-row">
+              <div>
+                <h3>Recurring bills, handled on time</h3>
+                <p>
+                  Rent logs on its due date. For bills like electricity, Kaesu reminds the usual
+                  payer to add the amount.
+                </p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="how" class="steps-section">
+        <div class="wrap">
+          <div class="steps-heading">
+            <h2>From bill to balance in three steps.</h2>
+            <p>Everyone can follow what happened, from the first entry to the final settle-up.</p>
+          </div>
+          <ol class="steps-list">
+            <li class="step-item">
+              <span class="step-number">01</span>
+              <h3>Log the expense</h3>
+              <p>
+                Add the amount, payer, people sharing it, category and date. Add a note if it helps.
+                Backfilled bills land in the right month.
+              </p>
+            </li>
+            <li class="step-item">
+              <span class="step-number">02</span>
+              <h3>See balances update</h3>
+              <p>
+                Each person’s net position changes. The ledger shows one figure for every pair that
+                still owes money.
+              </p>
+            </li>
+            <li class="step-item">
+              <span class="step-number">03</span>
+              <h3>Settle up</h3>
+              <p>
+                Pay through UPI, then confirm the date and optional UTR. The settlement appears in
+                the feed and the balance moves.
+              </p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="history-section">
+        <div class="wrap history-layout">
+          <div class="history-intro">
+            <h2>People move on. Their ledger history stays.</h2>
+            <p>
+              Shared homes change over time. Kaesu keeps each person’s part of the record clear
+              while the rest of the group carries on.
+            </p>
+          </div>
+          <div class="history-points">
+            <article>
+              <h3>Close out at your own pace</h3>
+              <p>
+                Mark someone as former and keep settling until their balance is zero. New members
+                start at zero for everything before they joined.
+              </p>
+            </article>
+            <article>
+              <h3>Every change has a record</h3>
+              <p>
+                Any member can add, edit or delete. The activity feed keeps a snapshot of deleted
+                entries and shows old values next to new ones.
+              </p>
+            </article>
+            <article>
+              <h3>Updates reach the right people</h3>
+              <p>
+                Only the payer and the people who shared an entry get notified. Other activity stays
+                in the feed.
+              </p>
+            </article>
+          </div>
+          <p class="history-note">
+            Kaesu records settlements. It does not move money or check that a UPI transfer happened.
+            Your UPI app handles the payment.
+          </p>
+        </div>
+      </section>
+
+      <section id="faq" class="faq-section">
+        <div class="wrap faq-layout">
+          <div class="faq-heading">
+            <h2>Questions, answered plainly.</h2>
+            <p>Here are the basics about using Kaesu and keeping a shared ledger.</p>
+          </div>
+          <div class="faq-list">
+            <details>
+              <summary>Which platforms does it run on?</summary>
+              <p>Android only for now.</p>
+            </details>
+            <details>
+              <summary>Which currency does it use?</summary>
+              <p>INR only. Amounts are stored as whole paise, so there are no rounding drifts.</p>
+            </details>
+            <details>
+              <summary>Does Kaesu handle payments?</summary>
+              <p>
+                No. It opens your UPI app with the details filled in. You pay there, then confirm in
+                Kaesu.
+              </p>
+            </details>
+            <details>
+              <summary>How do I sign in?</summary>
+              <p>With Google or an email code. There are no passwords.</p>
+            </details>
+            <details>
+              <summary>What data do you keep?</summary>
+              <p>
+                Your name, email, optional UPI ID and the ledgers you take part in. The
+                <a href="privacy.html">privacy policy</a> lists all of it.
+              </p>
+            </details>
+            <details>
+              <summary>Is the code public?</summary>
+              <p>Yes. Kaesu is on <a href="https://github.com/atharvdange618/kaesu">GitHub</a>.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section id="cta" class="closing-section">
+        <div class="wrap closing-layout">
+          <div>
+            <h2>Stop keeping totals in your head.</h2>
+            <p>Kaesu for Android is coming to Google Play.</p>
+          </div>
+          <a class="btn closing-button" href="https://github.com/atharvdange618/kaesu">
+            Follow progress on GitHub
+          </a>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap">
+        <span
+          >© 2026 Kaesu. Built by
+          <a style="margin: 0" href="https://x.com/atharvdangedev">Atharv Dange</a>.</span
+        ><span
+          ><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a
+          ><a href="https://github.com/atharvdange618/kaesu">GitHub</a></span
+        >
+      </div>
+    </footer>
+  </body>
+</html>
