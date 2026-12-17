@@ -4,7 +4,15 @@ import { z } from 'zod';
 
 import { getUserId } from '../auth/auth.js';
 import type { Db } from '../db/client.js';
-import { activityLog, expenseParticipants, expenses, users } from '../db/schema.js';
+import {
+  activityLog,
+  expenseParticipants,
+  expenses,
+  templateParticipants,
+  templateRuns,
+  templates,
+  users,
+} from '../db/schema.js';
 import { splitExpenseShares, validateExpenseShares } from '../../../shared/ledger.js';
 import { EXPENSE_CATEGORIES } from '../lib/categories.js';
 import { ApiError } from '../lib/errors.js';
@@ -39,6 +47,8 @@ const createExpenseSchema = z
     category: z.enum(EXPENSE_CATEGORIES),
     note: z.string().trim().max(280).default(''),
     happenedOn: dateStringSchema,
+    /** Creates a fixed monthly template from this expense when present. */
+    recurring: z.object({ dueDay: z.number().int().min(1).max(28) }).optional(),
   })
   .refine((value) => (value.participantIds === undefined) !== (value.participants === undefined), {
     message: 'Send exactly one of participantIds or participants',
@@ -150,6 +160,7 @@ export function createExpenseRouter(db: Db): Router {
     const expenseId = newId();
     const now = new Date();
     const participants = snapshotParticipants(participantIds, shares);
+    const recurringTemplateId = input.recurring ? newId() : null;
     const snapshot = buildExpenseSnapshot({
       id: expenseId,
       ledgerId,
@@ -199,6 +210,44 @@ export function createExpenseRouter(db: Db): Router {
           }),
         )
         .run();
+      if (input.recurring && recurringTemplateId) {
+        tx.insert(templates)
+          .values({
+            id: recurringTemplateId,
+            ledgerId,
+            mode: 'fixed',
+            dueDay: input.recurring.dueDay,
+            amountPaise: input.amountPaise,
+            splitMode: input.participants ? 'exact' : 'equal',
+            paidById: input.paidById,
+            category: input.category,
+            note: input.note,
+            createdById: userId,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .run();
+        participants.forEach((participant, position) => {
+          tx.insert(templateParticipants)
+            .values({
+              templateId: recurringTemplateId,
+              userId: participant.userId,
+              position,
+              sharePaise: participant.sharePaise,
+            })
+            .run();
+        });
+        // This month's bill is the expense just logged, so the auto-log
+        // scheduler must skip this month's due date (D-017).
+        tx.insert(templateRuns)
+          .values({
+            templateId: recurringTemplateId,
+            dueDate: `${input.happenedOn.slice(0, 7)}-${String(input.recurring.dueDay).padStart(2, '0')}`,
+            expenseId,
+            loggedAt: now,
+          })
+          .run();
+      }
     });
 
     res.status(201).json({ id: expenseId });
@@ -210,6 +259,9 @@ export function createExpenseRouter(db: Db): Router {
     requireActiveMember(db, ledgerId, userId);
     const expenseId = getExpenseIdParam(req);
     const input = createExpenseSchema.parse(req.body);
+    if (input.recurring) {
+      throw ApiError.badRequest('Recurring can only be set when creating an expense');
+    }
     const before = loadExpenseSnapshot(db, ledgerId, expenseId);
     const { participantIds, shares } = resolveShares(input);
     assertEditableMembers(

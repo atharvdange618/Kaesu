@@ -171,6 +171,8 @@ export interface CreateExpenseInput {
   category: string;
   note: string;
   happenedOn: string;
+  /** Also start a fixed monthly template from this expense when present. */
+  recurring?: { dueDay: number };
 }
 
 export interface CreateSettlementInput {
@@ -566,6 +568,9 @@ function expensePayload(input: CreateExpenseInput): Record<string, unknown> {
     payload.participants = input.participants;
   } else {
     payload.participantIds = input.participantIds ?? [];
+  }
+  if (input.recurring) {
+    payload.recurring = input.recurring;
   }
   return payload;
 }

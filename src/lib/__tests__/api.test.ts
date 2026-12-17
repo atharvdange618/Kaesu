@@ -322,6 +322,28 @@ describe('api client', () => {
     });
   });
 
+  it('sends the recurring due day when creating an expense as a monthly bill', async () => {
+    const { client, calls } = makeClient(() => Promise.resolve(jsonResponse(201, { id: 'e11' })));
+
+    await client.createExpense('l1', {
+      paidById: 'u1',
+      participantIds: ['u1', 'u2'],
+      amountPaise: 120000,
+      category: 'rent',
+      note: 'Rent',
+      happenedOn: '2026-12-05',
+      recurring: { dueDay: 5 },
+    });
+
+    const rawBody: unknown = calls[0]?.init?.body;
+    if (typeof rawBody !== 'string') {
+      throw new Error('expected a JSON string body');
+    }
+    expect(JSON.parse(rawBody) as { recurring?: unknown }).toMatchObject({
+      recurring: { dueDay: 5 },
+    });
+  });
+
   it('posts an expense with exact per-person shares', async () => {
     const { client, calls } = makeClient(() => Promise.resolve(jsonResponse(201, { id: 'e10' })));
 

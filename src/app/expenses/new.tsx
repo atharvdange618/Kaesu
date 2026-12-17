@@ -133,6 +133,8 @@ function ExpenseForm({
   const [maximumDate] = useState<Date>(() => new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [note, setNote] = useState('');
+  const [makeRecurring, setMakeRecurring] = useState(false);
+  const [dueDayText, setDueDayText] = useState('1');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
@@ -307,6 +309,15 @@ function ExpenseForm({
       }
       exactParticipants = shares;
     }
+    let recurring: { dueDay: number } | undefined;
+    if (!expenseId && makeRecurring) {
+      const dueDay = Number(dueDayText.trim());
+      if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 28) {
+        setErrorMessage('The due day must be a whole number from 1 to 28.');
+        return;
+      }
+      recurring = { dueDay };
+    }
     setErrorMessage(null);
     setSubmitting(true);
     try {
@@ -318,6 +329,7 @@ function ExpenseForm({
         category,
         note: note.trim(),
         happenedOn: toDateString(happenedOn),
+        ...(recurring ? { recurring } : {}),
       };
       if (expenseId) {
         await client.updateExpense(ledgerId, expenseId, input);
@@ -670,6 +682,49 @@ function ExpenseForm({
           value={note}
         />
       </View>
+
+      {!expenseId ? (
+        <View style={styles.section}>
+          <Text style={styles.heading}>Repeats monthly?</Text>
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityLabel="Make this a monthly recurring bill"
+            accessibilityState={{ checked: makeRecurring, disabled: submitting }}
+            disabled={submitting}
+            onPress={() => setMakeRecurring((value) => !value)}
+            style={({ pressed }) => [
+              styles.memberRow,
+              pressed && styles.pressed,
+              submitting && styles.busyButton,
+            ]}
+          >
+            <View style={[styles.selectionBox, makeRecurring && styles.selectionBoxSelected]}>
+              {makeRecurring ? <Text style={styles.selectionMark}>✓</Text> : null}
+            </View>
+            <Text style={styles.bodyText}>Make this a monthly recurring bill</Text>
+          </Pressable>
+          {makeRecurring ? (
+            <>
+              <Text style={styles.fieldLabel}>Due day of the month</Text>
+              <TextInput
+                accessibilityLabel="Due day, 1 to 28"
+                editable={!submitting}
+                keyboardType="number-pad"
+                maxLength={2}
+                onChangeText={setDueDayText}
+                placeholder="1"
+                placeholderTextColor={colors.inkMuted}
+                style={styles.input}
+                value={dueDayText}
+              />
+              <Text style={styles.mutedText}>
+                1 to 28. It logs itself on this day each month. This month&apos;s bill is the
+                expense saved now.
+              </Text>
+            </>
+          ) : null}
+        </View>
+      ) : null}
 
       {errorMessage ? (
         <Text accessibilityRole="alert" style={styles.errorText}>

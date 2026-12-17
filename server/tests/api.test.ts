@@ -15,7 +15,9 @@ import {
   invites as invitesTable,
   memberships as membershipsTable,
   pushTokens as pushTokensTable,
+  templateRuns as templateRunsTable,
 } from '../src/db/schema.js';
+import { runDueTemplates } from '../src/services/recurring.js';
 
 const clerkUsers: Record<string, { name: string; email: string }> = {
   user1: { name: 'Atharv', email: 'atharv@example.com' },
@@ -1007,6 +1009,85 @@ describe('kaesu server api', () => {
       );
       expect(resumed.status).toBe(200);
       expect((resumed.json as { paused: boolean }).paused).toBe(false);
+    });
+
+    it("creates a fixed template from a new expense and skips this month's auto-log", async () => {
+      const ledger = await makeTemplateLedger();
+      const created = await request('POST', `/ledgers/${ledger}/expenses`, 'tok-user1', {
+        paidById: 'user1',
+        participantIds: ['user1', 'user2'],
+        amountPaise: 100000,
+        category: 'internet',
+        note: 'Wifi',
+        happenedOn: '2026-12-03',
+        recurring: { dueDay: 12 },
+      });
+      expect(created.status).toBe(201);
+      const expenseId = (created.json as { id: string }).id;
+
+      const list = await request('GET', `/ledgers/${ledger}/templates`, 'tok-user1');
+      const templatesList = (
+        list.json as {
+          templates: Array<{
+            id: string;
+            mode: string;
+            dueDay: number;
+            amountPaise: number;
+            splitMode: string;
+            participantIds: string[];
+            participants: Array<{ userId: string; sharePaise: number | null }>;
+          }>;
+        }
+      ).templates;
+      expect(templatesList).toHaveLength(1);
+      const template = templatesList[0];
+      expect(template?.mode).toBe('fixed');
+      expect(template?.dueDay).toBe(12);
+      expect(template?.amountPaise).toBe(100000);
+      expect(template?.splitMode).toBe('equal');
+      expect(template?.participantIds).toEqual(['user1', 'user2']);
+      expect(template?.participants.map((participant) => participant.sharePaise)).toEqual([
+        50000, 50000,
+      ]);
+
+      const runs = opened.db
+        .select()
+        .from(templateRunsTable)
+        .where(eq(templateRunsTable.templateId, template?.id as string))
+        .all();
+      expect(runs).toHaveLength(1);
+      expect(runs[0]?.dueDate).toBe('2026-12-12');
+      expect(runs[0]?.expenseId).toBe(expenseId);
+
+      // The scheduler must not log a second copy on this month's due date.
+      expect(runDueTemplates(opened.db, '2026-12-12')).toBe(0);
+
+      const badDueDay = await request('POST', `/ledgers/${ledger}/expenses`, 'tok-user1', {
+        paidById: 'user1',
+        participantIds: ['user1', 'user2'],
+        amountPaise: 100000,
+        category: 'internet',
+        note: 'Wifi',
+        happenedOn: '2026-12-03',
+        recurring: { dueDay: 29 },
+      });
+      expect(badDueDay.status).toBe(400);
+
+      const editWithRecurring = await request(
+        'PUT',
+        `/ledgers/${ledger}/expenses/${expenseId}`,
+        'tok-user1',
+        {
+          paidById: 'user1',
+          participantIds: ['user1', 'user2'],
+          amountPaise: 100000,
+          category: 'internet',
+          note: 'Wifi edited',
+          happenedOn: '2026-12-03',
+          recurring: { dueDay: 12 },
+        },
+      );
+      expect(editWithRecurring.status).toBe(400);
     });
 
     it('hides templates from non-members and blocks former members from changes', async () => {
