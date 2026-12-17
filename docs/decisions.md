@@ -175,7 +175,7 @@ Locked product decisions, 2026-12-14. Format follows Tabi's `docs/decisions.md`.
 
 ## D-020: Push through Expo's service, no Gotify
 
-**Date:** 2026-12-14 · **Status:** Accepted
+**Date:** 2026-12-14 · **Status:** Accepted, notification-copy part superseded by D-025
 
 **Context.** D-008 named FCM as the push path and left the transport open. Gotify (self-hosted server plus a separate Android app holding a WebSocket) was considered: its Android README states battery optimization must be disabled or the app is killed and notifications stop, and every roommate would need a second app, a Gotify account separate from Clerk, and per-manufacturer autostart permissions. Shikai's pattern was also considered: `expo-notifications` with on-device background polling every 15 minutes (WorkManager floor, drifts later) and immediate local notifications, which suits Shikai because it has no backend of its own.
 **Decision.** Server push through Expo Notifications: the app registers an Expo push token per user and device with the server, the server sends through Expo's push service, and FCM delivers on Android. Notification bodies stay generic; ledger and expense IDs ride in the data payload so a tap routes to the right screen in Kaesu. Nothing records a notification as read or done on delivery; taps and feed state stay in the app.
@@ -217,3 +217,12 @@ Locked product decisions, 2026-12-14. Format follows Tabi's `docs/decisions.md`.
 **Decision.** Invites get their own screen (`/invites?ledgerId=...`), reached from the drawer Invite row. The screen lists the ledger's live invites (creator, created date, expiry) with Share and Revoke actions, plus a Create button that adds a new invite to the same list. Codes are stored server-side so listed links can be reused; the list and revoke endpoints require an active member, matching create (any active member can already mint links under D-014). Invites expire 7 days after creation. Accepting an expired or revoked code answers the same 404 as an unknown code. Revoke sets revokedAt and removes the invite from the list. Migration 0002 deletes prior hash-only invites, since a hash cannot become a code.
 **Rejected.** Keeping the Home card (wrong surface for a join link and easy to lose). Hash-only storage with a metadata-only list (a list without links cannot be reused, which was the point). No-expiry stored codes (a leaked database would expose live links indefinitely).
 **Consequences.** A leaked database exposes links only until expiry or revoke, and joining still needs a Clerk sign-in. Revoke is confirmed through the shared ConfirmDialog, the first consumer of that component.
+
+## D-025: Push notifications carry specific details
+
+**Date:** 2026-12-17 · **Status:** Accepted, supersedes the generic-body rule of D-020
+
+**Context.** D-020 kept notification bodies generic to protect lock-screen privacy, but a generic body tells the reader nothing about why the phone pinged. Specific copy (who did what, how much, where) gives the reader a reason to open the app right away.
+**Decision.** Push titles and bodies carry the actor, action, amount, category, note when present, and ledger name. Expense adds read like "Atharv added Rent" with "₹1,200 in Flat 402 · December rent"; edits include old and new amounts when the amount changed; deletes name the actor and category; settlements read "Meera paid Atharv"; fixed recurring bills read "Rent bill logged"; variable reminders name the bill and ledger. Ledger and entry IDs still ride only in the data payload, never in the visible text, and a tap still opens the ledger Home.
+**Rejected.** Generic bodies from D-020: safe on a lock screen, but they do not help the reader decide to open the app.
+**Consequences.** Notification text now exposes names, amounts, notes, and ledger names on the lock screen. Notification read state, taps, and feed state still stay in the app.

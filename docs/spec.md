@@ -1,6 +1,6 @@
 # Kaesu product spec
 
-**Date:** 2026-12-14 · **Status:** Locked decisions, not yet built. Decisions with rationale live in `docs/decisions.md` (D-001 to D-011). This spec states what the product does.
+**Date:** 2026-12-14 · **Status:** V1 built except API hosting. Decisions with rationale live in `docs/decisions.md` (D-001 to D-025). This spec states what the product does.
 
 ## Idea
 
@@ -45,7 +45,7 @@ Rent, internet, the maid, and similar bills repeat monthly. Templates support tw
 
 Every member can add, edit, and delete any entry. In exchange, the ledger keeps an append-only activity feed interleaved with expenses and settlements: who added, edited, or deleted what, and when. Edits record old value to new value. Deletes record a full snapshot of the removed entry, so the log stays honest even though the entry is gone from balances.
 
-Notifications target the people an entry touches: participants and the payer hear about adds, edits, deletes, settlements, and recurring bills that involve them. Activity between other people stays in the feed without pinging the whole group.
+Notifications target the people an entry touches: participants and the payer hear about adds, edits, deletes, settlements, and recurring bills that involve them. Activity between other people stays in the feed without pinging the whole group. Each notification names the actor, action, amount, category, note when present, and ledger, so the tap opens with context (D-025).
 
 ## Brand and design direction
 
@@ -69,7 +69,7 @@ Out: personal spending logs; percentage split presets; multiple payers per expen
 
 All five open questions from the first draft were settled on 2026-12-14, along with backend, invite, money-storage, and push decisions the draft had not raised. The rulings with rationale live in `docs/decisions.md`:
 
-- Backend and database: Express 5 API over SQLite on a single process (D-012). Hosting deferred to the backend slice.
+- Backend and database: Express 5 API over SQLite on a single process (D-012). Hosting is still open; a single VPS is the expected home.
 - Auth: Clerk, Google plus email code, no phone OTP (D-013).
 - Invites and membership: invite links, flat membership with no admin role (D-014).
 - Currency: INR only (D-015).
