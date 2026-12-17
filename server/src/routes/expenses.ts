@@ -32,6 +32,12 @@ import {
   requireActiveMember,
   requireLedgerMember,
 } from '../services/ledger-access.js';
+import {
+  dispatchNotification,
+  notifyExpenseCreated,
+  notifyExpenseDeleted,
+  notifyExpenseUpdated,
+} from '../services/notifications.js';
 
 const exactParticipantSchema = z.object({
   userId: userIdSchema,
@@ -250,6 +256,7 @@ export function createExpenseRouter(db: Db): Router {
       }
     });
 
+    dispatchNotification(notifyExpenseCreated(db, { actorId: userId, snapshot }));
     res.status(201).json({ id: expenseId });
   });
 
@@ -331,6 +338,7 @@ export function createExpenseRouter(db: Db): Router {
         .run();
     });
 
+    dispatchNotification(notifyExpenseUpdated(db, { actorId: userId, before, after: snapshot }));
     res.json({ id: expenseId });
   });
 
@@ -362,6 +370,7 @@ export function createExpenseRouter(db: Db): Router {
         .run();
     });
 
+    dispatchNotification(notifyExpenseDeleted(db, { actorId: userId, snapshot }));
     res.json({ id: expenseId });
   });
 

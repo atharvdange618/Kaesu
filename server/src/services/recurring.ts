@@ -11,8 +11,15 @@ import {
   templateRuns,
   templates,
 } from '../db/schema.js';
+import { labelOfCategory } from '../lib/categories.js';
 import { newId } from '../lib/ids.js';
-import { activityRowValues, buildExpenseSnapshot, getUserName } from './activity.js';
+import {
+  activityRowValues,
+  buildExpenseSnapshot,
+  getUserName,
+  type ExpenseSnapshot,
+} from './activity.js';
+import { dispatchNotification, getLedgerName, notifyExpenseCreated } from './notifications.js';
 import { sendPush } from './push.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -46,8 +53,16 @@ export function runDueTemplates(db: Db, today: string = todayInKolkata()): numbe
   let logged = 0;
   for (const template of due) {
     try {
-      if (logTemplateOccurrence(db, template, today)) {
+      const snapshot = logTemplateOccurrence(db, template, today);
+      if (snapshot) {
         logged += 1;
+        dispatchNotification(
+          notifyExpenseCreated(db, {
+            actorId: template.createdById,
+            snapshot,
+            autoLogged: true,
+          }),
+        );
       }
     } catch (error) {
       // One broken template must not stop the rest of the run.
@@ -57,13 +72,13 @@ export function runDueTemplates(db: Db, today: string = todayInKolkata()): numbe
   return logged;
 }
 
-/** Returns true when a new expense was logged, false when the occurrence
- * already exists (idempotent against a repeated run). */
+/** Returns the logged expense snapshot, or null when the occurrence already
+ * exists (idempotent against a repeated run). */
 function logTemplateOccurrence(
   db: Db,
   template: typeof templates.$inferSelect,
   today: string,
-): boolean {
+): ExpenseSnapshot | null {
   const existing = db
     .select({ expenseId: templateRuns.expenseId })
     .from(templateRuns)
@@ -71,7 +86,7 @@ function logTemplateOccurrence(
     .limit(1)
     .all();
   if (existing.length > 0) {
-    return false;
+    return null;
   }
   const amountPaise = template.amountPaise;
   if (amountPaise === null) {
@@ -153,7 +168,7 @@ function logTemplateOccurrence(
       .values({ templateId: template.id, dueDate: today, expenseId, loggedAt: now })
       .run();
   });
-  return true;
+  return snapshot;
 }
 
 /**
@@ -221,12 +236,13 @@ async function remindTemplate(
     return false;
   }
 
+  const billName = template.note.trim() || labelOfCategory(template.category);
   const accepted = await sendPush(
     db,
     tokens.map(({ token }) => ({
       to: token,
-      title: 'Bill due today',
-      body: 'Open Kaesu to enter the amount.',
+      title: `${labelOfCategory(template.category)} bill due today`,
+      body: `${billName} in ${getLedgerName(db, template.ledgerId)}. Enter the amount.`,
       sound: 'default' as const,
       channelId: 'default',
       data: {

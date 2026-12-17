@@ -234,6 +234,35 @@ describe('fixed template auto-logging', () => {
     expect(expenseCountForTemplate('tpl-variable')).toBe(0);
   });
 
+  it('pushes an auto-logged fixed template to the other people on it', async () => {
+    insertTemplate({ id: 'tpl-autolog-push', dueDay: 13 });
+    insertPushToken('user2', 'ExpoPushToken[autolog-device]');
+    const fetchMock = vi.fn(async (_url: unknown, init?: { body?: string }) => {
+      const sent = JSON.parse(String(init?.body)) as unknown[];
+      return { ok: true, json: async () => ({ data: sent.map(() => ({ status: 'ok' })) }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      expect(runDueTemplates(opened.db, '2026-12-13')).toBe(1);
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as Array<{
+        to: string;
+        title: string;
+        body: string;
+        data: Record<string, unknown>;
+      }>;
+      expect(body[0]).toMatchObject({
+        to: 'ExpoPushToken[autolog-device]',
+        title: 'Rent bill logged',
+        body: '₹1,200 in Recurring Flat · auto-logged · rent',
+        data: { kind: 'expense_created', ledgerId: LEDGER_ID },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+      opened.db.delete(pushTokens).where(eq(pushTokens.userId, 'user2')).run();
+    }
+  });
+
   it('a paused template stops future runs without touching past ones', () => {
     insertTemplate({ id: 'tpl-pause-cycle', dueDay: 6 });
     expect(runDueTemplates(opened.db, '2026-11-06')).toBe(1);
@@ -311,15 +340,14 @@ describe('variable template due-day reminders', () => {
 
     const [message] = sentBody(0);
     expect(message?.to).toBe('ExpoPushToken[remind-device]');
-    expect(message?.title).toBe('Bill due today');
+    expect(message?.title).toBe('Rent bill due today');
     expect(message?.data).toEqual({
       kind: 'template_due',
       ledgerId: LEDGER_ID,
       templateId: 'tpl-remind',
     });
-    // The body stays generic: no ledger name, category, or amount (D-020).
-    expect(message?.body).toBe('Open Kaesu to enter the amount.');
-    expect(message?.body).not.toContain('Recurring Flat');
+    // The body names the bill and ledger so the tap has context (D-025).
+    expect(message?.body).toBe('rent in Recurring Flat. Enter the amount.');
     expect(message?.channelId).toBe('default');
 
     // The hourly tick must not send the same reminder twice.

@@ -9,7 +9,8 @@ import { activityLog, settlements, users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { newId } from '../lib/ids.js';
 import { amountPaiseSchema, dateStringSchema, userIdSchema } from '../lib/validate.js';
-import { activityRowValues } from '../services/activity.js';
+import { activityRowValues, type SettlementSnapshot } from '../services/activity.js';
+import { dispatchNotification, notifySettlementCreated } from '../services/notifications.js';
 import {
   assertLedgerMembers,
   getLedgerIdParam,
@@ -48,6 +49,16 @@ export function createSettlementRouter(db: Db): Router {
 
     const settlementId = newId();
     const utr = input.utr ?? null;
+    const snapshot: SettlementSnapshot = {
+      id: settlementId,
+      ledgerId,
+      fromUserId: input.fromUserId,
+      toUserId: input.toUserId,
+      amountPaise: input.amountPaise,
+      paidOn: input.paidOn,
+      note: input.note,
+      utr,
+    };
     db.transaction((tx) => {
       tx.insert(settlements)
         .values({
@@ -70,22 +81,14 @@ export function createSettlementRouter(db: Db): Router {
             entityType: 'settlement',
             entityId: settlementId,
             action: 'created',
-            snapshot: {
-              id: settlementId,
-              ledgerId,
-              fromUserId: input.fromUserId,
-              toUserId: input.toUserId,
-              amountPaise: input.amountPaise,
-              paidOn: input.paidOn,
-              note: input.note,
-              utr,
-            },
+            snapshot,
             changes: null,
           }),
         )
         .run();
     });
 
+    dispatchNotification(notifySettlementCreated(db, { actorId: userId, snapshot }));
     res.status(201).json({ id: settlementId });
   });
 

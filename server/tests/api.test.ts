@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 
 import { and, eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createApp } from '../src/app.js';
 import { openDatabase, type OpenedDatabase } from '../src/db/client.js';
@@ -1159,6 +1159,66 @@ describe('kaesu server api', () => {
 
       expect((await request('DELETE', '/push-tokens', 'tok-user2', { token })).status).toBe(200);
       expect(rowsForToken()).toHaveLength(0);
+    });
+
+    it('pushes a new expense to the other people on it, never the actor', async () => {
+      const token1 = 'ExpoPushToken[push-user1]';
+      const token2 = 'ExpoPushToken[push-user2]';
+      const sent: Array<{
+        to: string;
+        title: string;
+        body: string;
+        data: Record<string, unknown>;
+      }> = [];
+      const realFetch = globalThis.fetch.bind(globalThis);
+      const fetchMock = vi.fn(
+        async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+          if (String(input).includes('exp.host')) {
+            const messages = JSON.parse(String(init?.body)) as typeof sent;
+            sent.push(...messages);
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({ data: messages.map(() => ({ status: 'ok' })) }),
+            } as Response;
+          }
+          return realFetch(input, init);
+        },
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      try {
+        expect((await request('POST', '/push-tokens', 'tok-user1', { token: token1 })).status).toBe(
+          200,
+        );
+        expect((await request('POST', '/push-tokens', 'tok-user2', { token: token2 })).status).toBe(
+          200,
+        );
+
+        const created = await request('POST', `/ledgers/${ledgerId}/expenses`, 'tok-user2', {
+          paidById: 'user2',
+          participantIds: ['user1', 'user2'],
+          amountPaise: 100000,
+          category: 'groceries',
+          note: 'push check',
+          happenedOn: '2026-12-12',
+        });
+        expect(created.status).toBe(201);
+
+        await vi.waitFor(() => expect(sent.length).toBeGreaterThan(0));
+        expect(sent).toHaveLength(1);
+        expect(sent[0]?.to).toBe(token1);
+        expect(sent[0]?.title).toBe('Meera added Groceries');
+        expect(sent[0]?.body).toBe('₹1,000 in Flat 402 · push check');
+        expect(sent[0]?.data).toMatchObject({
+          kind: 'expense_created',
+          ledgerId,
+          expenseId: (created.json as { id: string }).id,
+        });
+      } finally {
+        vi.unstubAllGlobals();
+        await request('DELETE', '/push-tokens', 'tok-user1', { token: token1 });
+        await request('DELETE', '/push-tokens', 'tok-user2', { token: token2 });
+      }
     });
   });
 });
