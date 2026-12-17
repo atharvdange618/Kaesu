@@ -9,7 +9,11 @@ type AppRouter = ReturnType<typeof useRouter>;
  * root, dismissAll is a no-op, so navigate to the shell as a fallback.
  */
 export function goHome(router: AppRouter): void {
-  router.dismissAll();
+  // dismissAll warns POP_TO_TOP when no stack entry sits above the tabs
+  // (for example a push tap while the app is on the Profile tab).
+  if (router.canDismiss()) {
+    router.dismissAll();
+  }
   // Generated route types list only '/(tabs)/index' etc., with no bare
   // '/(tabs)' path, but the group href is what resolves on device here.
   // oxlint-disable-next-line typescript/no-unnecessary-type-assertion

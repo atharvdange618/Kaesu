@@ -1,4 +1,5 @@
 import { useAuth, useClerk, useUser } from '@clerk/expo';
+import * as SecureStore from 'expo-secure-store';
 import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -17,6 +18,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { createApiClient, resolveApiBaseUrl } from '@/lib/api';
 import { ledgerErrorMessage, useLedgerData } from '@/lib/ledger-data';
+import { PUSH_TOKEN_KEY } from '@/lib/push';
 
 const apiBaseUrl = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, Platform.OS);
 
@@ -141,6 +143,19 @@ export default function ProfileScreen() {
     setSignOutError(null);
     setSigningOut(true);
     try {
+      // Drop this device's push token first so a signed-out phone stops
+      // receiving reminders. Best effort: a leftover row is overwritten by
+      // the next sign-in on this device (the token is the primary key).
+      try {
+        const storedToken = await SecureStore.getItemAsync(PUSH_TOKEN_KEY);
+        if (storedToken) {
+          const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
+          await client.unregisterPushToken(storedToken);
+          await SecureStore.deleteItemAsync(PUSH_TOKEN_KEY);
+        }
+      } catch (error) {
+        console.error('Push token unregistration failed', error);
+      }
       await signOut();
     } catch (error) {
       console.error('Sign out failed', error);

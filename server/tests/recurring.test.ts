@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { openDatabase, type OpenedDatabase } from '../src/db/client.js';
 import {
@@ -14,12 +14,14 @@ import {
   expenses,
   ledgers,
   memberships,
+  pushTokens,
   templateParticipants,
+  templateReminders,
   templateRuns,
   templates,
   users,
 } from '../src/db/schema.js';
-import { runDueTemplates, todayInKolkata } from '../src/services/recurring.js';
+import { remindDueTemplates, runDueTemplates, todayInKolkata } from '../src/services/recurring.js';
 
 let opened: OpenedDatabase;
 let tempDir = '';
@@ -80,6 +82,24 @@ function expenseCountForTemplate(templateId: string): number {
     .where(eq(templateRuns.templateId, templateId))
     .all();
   return runs.length;
+}
+
+function insertPushToken(userId: string, token: string): void {
+  opened.db.insert(pushTokens).values({ token, userId }).run();
+}
+
+function reminderCountForTemplate(templateId: string): number {
+  const rows = opened.db
+    .select()
+    .from(templateReminders)
+    .where(eq(templateReminders.templateId, templateId))
+    .all();
+  return rows.length;
+}
+
+function tokenCountForUser(userId: string): number {
+  const rows = opened.db.select().from(pushTokens).where(eq(pushTokens.userId, userId)).all();
+  return rows.length;
 }
 
 beforeAll(() => {
@@ -242,5 +262,145 @@ describe('todayInKolkata', () => {
     expect(todayInKolkata(new Date('2026-12-17T18:00:00Z'))).toBe('2026-12-17');
     // 19:00 UTC on the 17th is 00:30 IST on the 18th.
     expect(todayInKolkata(new Date('2026-12-17T19:00:00Z'))).toBe('2026-12-18');
+  });
+});
+
+describe('variable template due-day reminders', () => {
+  const fetchMock = vi.fn(async (_url: unknown, _init?: unknown): Promise<unknown> => ({
+    ok: true,
+    json: async () => ({ data: [{ status: 'ok' }] }),
+  }));
+
+  function sentBody(call: number): Array<{
+    to: string;
+    title: string;
+    body: string;
+    channelId?: string;
+    data: Record<string, unknown>;
+  }> {
+    const init = fetchMock.mock.calls[call]?.[1] as { body: string } | undefined;
+    if (!init) {
+      throw new Error(`no fetch call at index ${call}`);
+    }
+    return JSON.parse(init.body) as Array<{
+      to: string;
+      title: string;
+      body: string;
+      data: Record<string, unknown>;
+    }>;
+  }
+
+  beforeEach(() => {
+    fetchMock.mockClear();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    // Tokens are keyed by user, so each test controls its own device set.
+    opened.db.delete(pushTokens).run();
+  });
+
+  it('reminds the payer once per due date with ids only in the data payload', async () => {
+    insertTemplate({ id: 'tpl-remind', mode: 'variable', amountPaise: null, dueDay: 7 });
+    insertPushToken('user1', 'ExpoPushToken[remind-device]');
+    const dueDate = '2026-12-07';
+
+    expect(await remindDueTemplates(opened.db, dueDate)).toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const [message] = sentBody(0);
+    expect(message?.to).toBe('ExpoPushToken[remind-device]');
+    expect(message?.title).toBe('Bill due today');
+    expect(message?.data).toEqual({
+      kind: 'template_due',
+      ledgerId: LEDGER_ID,
+      templateId: 'tpl-remind',
+    });
+    // The body stays generic: no ledger name, category, or amount (D-020).
+    expect(message?.body).toBe('Open Kaesu to enter the amount.');
+    expect(message?.body).not.toContain('Recurring Flat');
+    expect(message?.channelId).toBe('default');
+
+    // The hourly tick must not send the same reminder twice.
+    expect(await remindDueTemplates(opened.db, dueDate)).toBe(0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(reminderCountForTemplate('tpl-remind')).toBe(1);
+  });
+
+  it('skips paused templates, fixed templates, and other days', async () => {
+    insertTemplate({
+      id: 'tpl-remind-paused',
+      mode: 'variable',
+      amountPaise: null,
+      dueDay: 7,
+      paused: true,
+    });
+    insertTemplate({ id: 'tpl-remind-fixed' }); // fixed, due day 5
+    insertTemplate({ id: 'tpl-remind-otherday', mode: 'variable', amountPaise: null, dueDay: 12 });
+    insertPushToken('user1', 'ExpoPushToken[skip-device]');
+
+    expect(await remindDueTemplates(opened.db, '2026-12-07')).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(reminderCountForTemplate('tpl-remind-paused')).toBe(0);
+    expect(reminderCountForTemplate('tpl-remind-fixed')).toBe(0);
+    expect(reminderCountForTemplate('tpl-remind-otherday')).toBe(0);
+  });
+
+  it('sends nothing while the payer has no device, then catches up once they register', async () => {
+    insertTemplate({ id: 'tpl-remind-notoken', mode: 'variable', amountPaise: null, dueDay: 8 });
+    const dueDate = '2026-12-08';
+
+    expect(await remindDueTemplates(opened.db, dueDate)).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(reminderCountForTemplate('tpl-remind-notoken')).toBe(0);
+
+    insertPushToken('user1', 'ExpoPushToken[late-device]');
+    expect(await remindDueTemplates(opened.db, dueDate)).toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sentBody(0)[0]?.to).toBe('ExpoPushToken[late-device]');
+  });
+
+  it('records nothing when the send fails, so the next tick retries', async () => {
+    insertTemplate({ id: 'tpl-remind-retry', mode: 'variable', amountPaise: null, dueDay: 9 });
+    insertPushToken('user1', 'ExpoPushToken[retry-device]');
+    const dueDate = '2026-12-09';
+
+    fetchMock.mockImplementationOnce(async () => {
+      throw new Error('network down');
+    });
+    expect(await remindDueTemplates(opened.db, dueDate)).toBe(0);
+    expect(reminderCountForTemplate('tpl-remind-retry')).toBe(0);
+
+    expect(await remindDueTemplates(opened.db, dueDate)).toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(reminderCountForTemplate('tpl-remind-retry')).toBe(1);
+  });
+
+  it('drops tokens Expo reports as DeviceNotRegistered and stops retrying them', async () => {
+    insertTemplate({ id: 'tpl-remind-expired', mode: 'variable', amountPaise: null, dueDay: 10 });
+    insertPushToken('user1', 'ExpoPushToken[expired-device]');
+    const dueDate = '2026-12-10';
+
+    fetchMock.mockImplementationOnce(async () => ({
+      ok: true,
+      json: async () => ({
+        data: [
+          {
+            status: 'error',
+            message: 'DeviceNotRegistered',
+            details: { error: 'DeviceNotRegistered' },
+          },
+        ],
+      }),
+    }));
+
+    expect(await remindDueTemplates(opened.db, dueDate)).toBe(0);
+    expect(tokenCountForUser('user1')).toBe(0);
+    expect(reminderCountForTemplate('tpl-remind-expired')).toBe(0);
+
+    // No tokens remain, so the next tick makes no second request.
+    expect(await remindDueTemplates(opened.db, dueDate)).toBe(0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

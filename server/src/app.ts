@@ -9,6 +9,7 @@ import { createBalanceRouter } from './routes/balances.js';
 import { createExpenseRouter } from './routes/expenses.js';
 import { createInviteRouter } from './routes/invites.js';
 import { createLedgerRouter } from './routes/ledgers.js';
+import { createPushRouter } from './routes/push.js';
 import { createSettlementRouter } from './routes/settlements.js';
 import { createTemplateRouter } from './routes/templates.js';
 
@@ -37,6 +38,7 @@ export function createApp(deps: AppDeps): Express {
   app.use('/ledgers', auth, createBalanceRouter(deps.db));
   app.use('/ledgers', auth, createActivityRouter(deps.db));
   app.use('/ledgers', auth, createTemplateRouter(deps.db));
+  app.use('/push-tokens', auth, createPushRouter(deps.db));
 
   app.use((_req, _res, next) => {
     next(ApiError.notFound());

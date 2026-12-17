@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
+import { PushNotifications } from '@/components/PushNotifications';
 import { colors } from '@/constants/theme';
 import { LedgerDataProvider } from '@/lib/ledger-data';
 
@@ -27,6 +28,7 @@ export default function RootLayout() {
           >
             <StatusBar style="dark" />
             <LedgerDataProvider>
+              <PushNotifications />
               <Stack
                 screenOptions={{
                   headerShown: false,

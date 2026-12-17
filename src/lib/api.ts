@@ -243,6 +243,8 @@ export interface KaesuApi {
   ): Promise<{ id: string }>;
   pauseTemplate(ledgerId: string, templateId: string): Promise<{ id: string; paused: boolean }>;
   resumeTemplate(ledgerId: string, templateId: string): Promise<{ id: string; paused: boolean }>;
+  registerPushToken(token: string): Promise<{ token: string }>;
+  unregisterPushToken(token: string): Promise<{ token: string }>;
 }
 
 function parseSyncedUser(record: Record<string, unknown>, status: number): SyncedUser {
@@ -882,6 +884,24 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
       const body = await request(path, { method: 'POST' });
       const record = body as Record<string, unknown>;
       return { id: stringField(record, 'id', 200), paused: booleanField(record, 'paused', 200) };
+    },
+
+    async registerPushToken(token: string): Promise<{ token: string }> {
+      const body = await request('/push-tokens', {
+        method: 'POST',
+        body: JSON.stringify({ token }),
+      });
+      const record = body as Record<string, unknown>;
+      return { token: stringField(record, 'token', 200) };
+    },
+
+    async unregisterPushToken(token: string): Promise<{ token: string }> {
+      const body = await request('/push-tokens', {
+        method: 'DELETE',
+        body: JSON.stringify({ token }),
+      });
+      const record = body as Record<string, unknown>;
+      return { token: stringField(record, 'token', 200) };
     },
   };
 }

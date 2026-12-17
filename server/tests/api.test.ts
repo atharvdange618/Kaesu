@@ -11,7 +11,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createApp } from '../src/app.js';
 import { openDatabase, type OpenedDatabase } from '../src/db/client.js';
-import { invites as invitesTable, memberships as membershipsTable } from '../src/db/schema.js';
+import {
+  invites as invitesTable,
+  memberships as membershipsTable,
+  pushTokens as pushTokensTable,
+} from '../src/db/schema.js';
 
 const clerkUsers: Record<string, { name: string; email: string }> = {
   user1: { name: 'Atharv', email: 'atharv@example.com' },
@@ -1041,6 +1045,39 @@ describe('kaesu server api', () => {
         fixedTemplate,
       );
       expect(byFormer.status).toBe(403);
+    });
+  });
+
+  describe('push token registration', () => {
+    const token = 'ExpoPushToken[api-test-device]';
+    const rowsForToken = () =>
+      opened.db.select().from(pushTokensTable).where(eq(pushTokensTable.token, token)).all();
+
+    it('rejects a missing bearer token and a malformed push token', async () => {
+      expect((await request('POST', '/push-tokens', null, { token })).status).toBe(401);
+      expect((await request('POST', '/push-tokens', 'tok-user1', { token: 'nope' })).status).toBe(
+        400,
+      );
+    });
+
+    it('moves the device row to whoever signed in last', async () => {
+      expect((await request('POST', '/push-tokens', 'tok-user1', { token })).status).toBe(200);
+      expect(rowsForToken()[0]?.userId).toBe('user1');
+
+      // A second account on the same phone takes the row over, so pushes
+      // follow the current sign-in and never double up.
+      expect((await request('POST', '/push-tokens', 'tok-user2', { token })).status).toBe(200);
+      expect(rowsForToken()).toHaveLength(1);
+      expect(rowsForToken()[0]?.userId).toBe('user2');
+    });
+
+    it('sign-out deletes only the row the caller owns', async () => {
+      // user1 no longer owns the row, so their delete must leave it alone.
+      expect((await request('DELETE', '/push-tokens', 'tok-user1', { token })).status).toBe(200);
+      expect(rowsForToken()).toHaveLength(1);
+
+      expect((await request('DELETE', '/push-tokens', 'tok-user2', { token })).status).toBe(200);
+      expect(rowsForToken()).toHaveLength(0);
     });
   });
 });

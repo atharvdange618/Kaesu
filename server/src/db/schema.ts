@@ -253,6 +253,24 @@ export const templateRuns = sqliteTable(
 );
 
 /**
+ * One row per delivered due-day reminder (decisions D-017, D-020). The
+ * primary key on template plus due date is what stops the hourly scheduler
+ * from sending the same reminder twice, matching `template_runs` for fixed
+ * auto-logs. A failed send inserts nothing, so the next tick retries.
+ */
+export const templateReminders = sqliteTable(
+  'template_reminders',
+  {
+    templateId: text('template_id')
+      .notNull()
+      .references(() => templates.id, { onDelete: 'cascade' }),
+    dueDate: text('due_date').notNull(), // YYYY-MM-DD, decision D-011
+    sentAt: timestampMs('sent_at'),
+  },
+  (table) => [primaryKey({ columns: [table.templateId, table.dueDate] })],
+);
+
+/**
  * Append-only audit feed (decision D-006). Rows are never updated or deleted
  * through the API. `snapshotJson` holds the full entry after the change (the
  * full removed entry for deletes); `changesJson` holds old-to-new per field
@@ -281,4 +299,23 @@ export const activityLog = sqliteTable(
     check('activity_log_entity_type_check', sql`${table.entityType} in ('expense', 'settlement')`),
     check('activity_log_action_check', sql`${table.action} in ('created', 'updated', 'deleted')`),
   ],
+);
+
+/**
+ * One row per device that granted notification permission (decision D-020).
+ * The push token is the primary key, so re-registering from the same phone
+ * moves the row to whoever signed in last: pushes follow the current
+ * sign-in, and a second account on one device never doubles deliveries.
+ */
+export const pushTokens = sqliteTable(
+  'push_tokens',
+  {
+    token: text('token').primaryKey(), // Expo push token
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestampMs('created_at'),
+    updatedAt: timestampMs('updated_at'),
+  },
+  (table) => [index('push_tokens_user_idx').on(table.userId)],
 );
