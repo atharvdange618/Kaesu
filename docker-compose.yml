@@ -9,7 +9,7 @@ services:
       DATABASE_PATH: /app/data/kaesu.db
       PORT: '3001'
     ports:
-      - '3001:3001'
+      - '${PORT:-3001}:3001'
     volumes:
       - kaesu-data:/app/data
     restart: unless-stopped
