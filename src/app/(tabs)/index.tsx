@@ -543,6 +543,23 @@ function HomeScreen() {
                   <Text style={styles.drawerInviteText}>Recurring bills</Text>
                   <Text style={styles.chevron}>›</Text>
                 </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Members"
+                  onPress={() => {
+                    setDrawerOpen(false);
+                    router.push(`/members?ledgerId=${encodeURIComponent(ledger.id)}` as Href);
+                  }}
+                  style={({ pressed }) => [
+                    styles.drawerInviteRow,
+                    styles.drawerInviteRowTop,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.drawerInviteText}>Members</Text>
+                  <Text style={styles.chevron}>›</Text>
+                </Pressable>
               </>
             ) : null}
 

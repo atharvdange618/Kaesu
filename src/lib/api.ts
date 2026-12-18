@@ -220,6 +220,7 @@ export interface KaesuApi {
   listLedgers(): Promise<LedgerSummary[]>;
   createLedger(name: string): Promise<LedgerDetail>;
   getLedger(ledgerId: string): Promise<{ ledger: LedgerDetail; members: LedgerMember[] }>;
+  markMemberFormer(ledgerId: string, memberId: string): Promise<{ userId: string }>;
   getBalances(ledgerId: string): Promise<LedgerBalances>;
   getExpenses(ledgerId: string): Promise<Expense[]>;
   createInvite(ledgerId: string): Promise<CreatedInvite>;
@@ -681,6 +682,15 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
           status: membershipStatus(stringField(member, 'status', 200), 200),
         })),
       };
+    },
+
+    async markMemberFormer(ledgerId: string, memberId: string): Promise<{ userId: string }> {
+      const body = await request(
+        `/ledgers/${encodeURIComponent(ledgerId)}/members/${encodeURIComponent(memberId)}`,
+        { method: 'PATCH', body: JSON.stringify({ status: 'former' }) },
+      );
+      const record = body as Record<string, unknown>;
+      return { userId: stringField(record, 'userId', 200) };
     },
 
     async getBalances(ledgerId: string): Promise<LedgerBalances> {

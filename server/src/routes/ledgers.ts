@@ -4,17 +4,26 @@ import { z } from 'zod';
 
 import { getUserId } from '../auth/auth.js';
 import type { Db } from '../db/client.js';
-import { invites, ledgers, memberships, users } from '../db/schema.js';
+import { invites, ledgers, memberships, templates, users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { newId, newInviteCode } from '../lib/ids.js';
 import {
   getLedgerIdParam,
+  getMembership,
   requireActiveMember,
   requireLedgerMember,
 } from '../services/ledger-access.js';
 
 const createLedgerSchema = z.object({
   name: z.string().trim().min(1).max(80),
+});
+
+/**
+ * Membership only ever moves to `former` here (D-018). Moving back to active
+ * means accepting an invite again, which resets status in the accept route.
+ */
+const markFormerSchema = z.object({
+  status: z.literal('former'),
 });
 
 /** Invite links stay valid for 7 days from creation (decision D-024). */
@@ -78,6 +87,49 @@ export function createLedgerRouter(db: Db): Router {
       .where(eq(memberships.ledgerId, ledgerId))
       .all();
     res.json({ ledger, members });
+  });
+
+  router.patch('/:ledgerId/members/:memberId', async (req, res) => {
+    const userId = getUserId(req);
+    const ledgerId = getLedgerIdParam(req);
+    markFormerSchema.parse(req.body);
+    const memberId = req.params.memberId;
+    if (typeof memberId !== 'string' || memberId.length === 0) {
+      throw ApiError.notFound('Member not found');
+    }
+    const actor = requireLedgerMember(db, ledgerId, userId);
+    const target = getMembership(db, ledgerId, memberId);
+    if (!target) {
+      throw ApiError.notFound('Member not found');
+    }
+    if (memberId !== userId && actor.status !== 'active') {
+      throw new ApiError(403, 'Former members cannot remove other members');
+    }
+    if (target.status === 'former') {
+      throw ApiError.conflict('This member is already a former member');
+    }
+
+    // D-018: a former member cannot pay new entries, so bills they paid stop
+    // auto-logging instead of landing after they moved out. An active member
+    // resumes the template under a new payer.
+    const leftAt = new Date();
+    db.transaction((tx) => {
+      tx.update(memberships)
+        .set({ status: 'former', leftAt })
+        .where(and(eq(memberships.ledgerId, ledgerId), eq(memberships.userId, memberId)))
+        .run();
+      tx.update(templates)
+        .set({ paused: true })
+        .where(
+          and(
+            eq(templates.ledgerId, ledgerId),
+            eq(templates.paidById, memberId),
+            eq(templates.paused, false),
+          ),
+        )
+        .run();
+    });
+    res.json({ userId: memberId, status: 'former', leftAt });
   });
 
   router.post('/:ledgerId/invites', async (req, res) => {

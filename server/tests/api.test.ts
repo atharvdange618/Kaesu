@@ -529,6 +529,107 @@ describe('kaesu server api', () => {
     ).toBe(403);
   });
 
+  describe('marking members former (D-018)', () => {
+    async function makeLedgerWithMember(name: string): Promise<string> {
+      const created = await request('POST', '/ledgers', 'tok-user3', { name });
+      const id = (created.json as { id: string }).id;
+      const invite = await request('POST', `/ledgers/${id}/invites`, 'tok-user3');
+      const code = (invite.json as { code: string }).code;
+      expect((await request('POST', '/invites/accept', 'tok-user1', { code })).status).toBe(201);
+      return id;
+    }
+
+    it('marks another member former and pauses the templates that member pays', async () => {
+      const id = await makeLedgerWithMember('D-018 Flat');
+      const template = await request('POST', `/ledgers/${id}/templates`, 'tok-user1', {
+        mode: 'fixed',
+        dueDay: 5,
+        amountPaise: 120000,
+        splitMode: 'equal',
+        paidById: 'user1',
+        category: 'rent',
+        note: 'rent',
+        participantIds: ['user1', 'user3'],
+      });
+      expect(template.status).toBe(201);
+
+      const marked = await request('PATCH', `/ledgers/${id}/members/user1`, 'tok-user3', {
+        status: 'former',
+      });
+      expect(marked.status).toBe(200);
+      const body = marked.json as { userId: string; status: string; leftAt: string };
+      expect(body.userId).toBe('user1');
+      expect(body.status).toBe('former');
+      expect(Number.isNaN(Date.parse(body.leftAt))).toBe(false);
+
+      const detail = await request('GET', `/ledgers/${id}`, 'tok-user3');
+      const members = (
+        detail.json as {
+          members: Array<{ userId: string; status: string }>;
+        }
+      ).members;
+      expect(members.find((member) => member.userId === 'user1')?.status).toBe('former');
+      expect(members.find((member) => member.userId === 'user3')?.status).toBe('active');
+
+      const list = await request('GET', `/ledgers/${id}/templates`, 'tok-user3');
+      const items = (list.json as { templates: Array<{ paused: boolean }> }).templates;
+      expect(items).toHaveLength(1);
+      expect(items[0]?.paused).toBe(true);
+    });
+
+    it('rejects a repeat, a bad body, and a target outside the ledger', async () => {
+      const id = await makeLedgerWithMember('D-018 Checks');
+      expect(
+        (await request('PATCH', `/ledgers/${id}/members/user2`, 'tok-user3', { status: 'former' }))
+          .status,
+      ).toBe(404);
+      expect(
+        (
+          await request('PATCH', `/ledgers/${id}/members/user99`, 'tok-user3', {
+            status: 'former',
+          })
+        ).status,
+      ).toBe(404);
+      expect(
+        (await request('PATCH', `/ledgers/${id}/members/user1`, 'tok-user3', { status: 'active' }))
+          .status,
+      ).toBe(400);
+
+      const first = await request('PATCH', `/ledgers/${id}/members/user1`, 'tok-user3', {
+        status: 'former',
+      });
+      expect(first.status).toBe(200);
+      const second = await request('PATCH', `/ledgers/${id}/members/user1`, 'tok-user3', {
+        status: 'former',
+      });
+      expect(second.status).toBe(409);
+    });
+
+    it('lets a member leave alone but blocks a former member from removing others', async () => {
+      const created = await request('POST', '/ledgers', 'tok-user3', { name: 'D-018 Leave' });
+      const id = (created.json as { id: string }).id;
+      const invite = await request('POST', `/ledgers/${id}/invites`, 'tok-user3');
+      const code = (invite.json as { code: string }).code;
+      await request('POST', '/invites/accept', 'tok-user1', { code });
+
+      const left = await request('PATCH', `/ledgers/${id}/members/user1`, 'tok-user1', {
+        status: 'former',
+      });
+      expect(left.status).toBe(200);
+
+      // The leaver keeps the ledger and its balances, just flagged former.
+      const detail = await request('GET', `/ledgers/${id}`, 'tok-user1');
+      expect(detail.status).toBe(200);
+      const balances = await request('GET', `/ledgers/${id}/balances`, 'tok-user1');
+      expect(balances.status).toBe(200);
+
+      const removed = await request('PATCH', `/ledgers/${id}/members/user3`, 'tok-user1', {
+        status: 'former',
+      });
+      expect(removed.status).toBe(403);
+    });
+  });
+
   it('logs created activity for expenses and settlements', async () => {
     const res = await request('GET', `/ledgers/${ledgerId}/activity`, 'tok-user2');
     expect(res.status).toBe(200);

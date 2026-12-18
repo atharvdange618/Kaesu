@@ -271,6 +271,35 @@ describe('api client', () => {
     expect(calls[0]?.init?.method).toBe('POST');
   });
 
+  it('marks a member former with a PATCH body', async () => {
+    const { client, calls } = makeClient(() =>
+      Promise.resolve(
+        jsonResponse(200, { userId: 'u2', status: 'former', leftAt: '2026-12-19T10:00:00.000Z' }),
+      ),
+    );
+
+    const result = await client.markMemberFormer('ledger 1', 'u 2');
+
+    expect(result).toEqual({ userId: 'u2' });
+    expect(calls[0]?.url).toBe('http://api.test/ledgers/ledger%201/members/u%202');
+    expect(calls[0]?.init?.method).toBe('PATCH');
+    const rawBody: unknown = calls[0]?.init?.body;
+    if (typeof rawBody !== 'string') {
+      throw new Error('expected a JSON string body');
+    }
+    expect(JSON.parse(rawBody) as unknown).toEqual({ status: 'former' });
+  });
+
+  it('surfaces the conflict when a member is already former', async () => {
+    const { client } = makeClient(() =>
+      Promise.resolve(jsonResponse(409, { error: 'This member is already a former member' })),
+    );
+
+    await expect(client.markMemberFormer('l1', 'u2')).rejects.toEqual(
+      new ApiClientError(409, 'This member is already a former member'),
+    );
+  });
+
   it('accepts an invite and returns the joined ledger', async () => {
     const { client, calls } = makeClient(() =>
       Promise.resolve(jsonResponse(201, { ledger: { id: 'l9', name: 'Flat 402' } })),
