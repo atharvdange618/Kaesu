@@ -1,0 +1,65 @@
+Kaesu Source Available License
+Copyright (c) 2026 Atharv Dange
+
+Kaesu's source is published so anyone can read it and check what the app does with
+their data. This is not an open source license. You may read the code, and you may
+build a copy for yourself. You may not pass that copy to anyone else, and nobody
+may sell Kaesu or run it for other people.
+
+The official versions of Kaesu are released in exactly two places: this GitHub
+repository's Releases page, and Google Play as com.atharvdange618.kaesu. Any other
+copy is unoffical and is not released by me.
+
+1. What you may do
+
+   a. Read. You may view, study and quote this source code for any purpose,
+      including checking its security, privacy and correctness.
+
+   b. Build for yourself. You may compile the source, change it, and run the
+      result on your own device, for personal and noncommercial use only.
+
+   c. Contribute. If you send a patch or open a pull request, you keep the
+      copyright in your own work and you license it to these same terms.
+
+2. What you may not do
+
+   a. Share. You may not give, sell, send, upload, publish or sublicense Kaesu,
+      in source form or as an APK, to anyone. A copy you build stays on your
+      own device.
+
+   b. Publish a fork. You may not publish a modified version of Kaesu, a project
+      built from it, or a repository holding any part of it. Changes you make to
+      suit yourself stay private.
+
+   c. Profit. You may not use Kaesu for any commercial purpose: no charging for
+      it, no bundling it into a product you sell, no offering it to others as a
+      service, no using it in paid work for a client.
+
+   d. Use the name. These terms give you no right to use "Kaesu", my name, or my
+      logo.
+
+   e. Drop the notice. You must keep this copyright line and the license text
+      with any copy you are allowed to make.
+
+3. Third-party code
+
+   Kaesu depends on packages from npm, the Expo framework and React Native.
+   They keep their own licenses and this file does not change them. You will
+   find them in package.json and package-lock.json.
+
+4. Termination
+
+   These terms end the moment you break them. If I tell you in writing that you
+   are in breach, and you return to full compliance within 30 days, your rights
+   under this file start again.
+
+5. No warranty
+
+   Kaesu comes as is, with no warranty of any kind. As far as the law allows, I
+   am not responsible for any loss that the software or these terms cause you.
+   Nothing here removes rights you already have under the law.
+
+Definitions
+
+   "Noncommercial use" means use with no money involved, for yourself and not
+   for a business, an employer or a client.

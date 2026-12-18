@@ -10,6 +10,14 @@ Website: **[kaesu.atharvdange.com](https://kaesu.atharvdange.com)**
 
 ![Kaesu landing page with the headline "Who owes whom, always current." and a sample Flat 402 ledger](site/assets/og-image.png)
 
+## Get the app
+
+**[Download the APK](https://github.com/atharvdange618/kaesu/releases)** from the Releases page. Version 1.0.0 runs on Android 7.0 and newer. A Play Store release is planned.
+
+## Source and license
+
+The source is public so you can read what Kaesu does with your data before you trust it with a rent split. Kaesu is **source available**, not open source: you may audit it and build a copy for yourself, but you may not redistribute it, publish a fork, or use it commercially. Read the [Kaesu Source Available License](LICENSE). Official builds come only from this repository's Releases page and from Google Play.
+
 ## What Kaesu does
 
 - **One ledger per home or group.** Share it with an invite link. A shared bill for three or more people lives in one place, not split across pair ledgers.

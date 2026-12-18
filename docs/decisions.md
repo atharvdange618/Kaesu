@@ -235,3 +235,12 @@ Locked product decisions, 2026-12-14. Format follows Tabi's `docs/decisions.md`.
 **Decision.** `https://kaesu.atharvdange.com` is the official website. Every surface that links to Kaesu's website uses it: the README, `package.json`'s `homepage`, the app's Profile About card and the sign-in footer (via `src/constants/links.ts`), and the site's canonical, Open Graph and Twitter card tags with `site/assets/og-image.png` as the preview image.
 **Rejected.** The `vercel.app` deployment URL as the public link; it is an implementation detail, not the product address.
 **Consequences.** The domain lives in one app constant and one site canonical tag per page. Changing the domain means updating both, plus the package metadata and README.
+
+## D-027: Source-available license, not open source
+
+**Date:** 2026-12-19 · **Status:** Accepted
+
+**Context.** The repo is public so readers can verify how Kaesu handles money data, but distribution stays in Atharv's hands: the app ships only through the GitHub Releases page and Google Play. Viewability without forking or resale needs stated terms.
+**Decision.** The repo carries a custom one-page `LICENSE`, the Kaesu Source Available License: read the source for any purpose, build a copy for personal noncommercial use, and nothing beyond that. No redistribution of source or APK, no published fork, no commercial use, no use of the name or logo, with the copyright line kept on every copy. Third-party npm packages keep their own licenses. Patches submitted to the repo carry these same terms. The README calls the repo source available, never open source.
+**Rejected.** PolyForm Noncommercial, the closest standard license: it still lets anyone redistribute a copy and publish a modified fork as long as no money changes hands. MIT and the other OSI licenses allow the exact forking and resale we want to stop, and every OSI approved license must allow redistribution and derivatives, so none of them fits. No license file at all, which leaves no stated terms to point at in a takedown.
+**Consequences.** GitHub shows the license as "Other" instead of a recognized badge, and the full wording lives in `LICENSE`. The repo can never be described as open source with accuracy. A re-hosted APK leaves GitHub through its DMCA form, and this license is the standing behind that claim.
