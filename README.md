@@ -6,6 +6,8 @@ One person pays a bill, Kaesu splits it among the people who shared it, and the 
 
 Kaesu is an Android app built for flatmates and friend groups who cover bills for each other all month and settle up later. No one keeps a running total in their head and no one does month-end math.
 
+Website: **[kaesu.atharvdange.com](https://kaesu.atharvdange.com)**
+
 ## What Kaesu does
 
 - **One ledger per home or group.** Share it with an invite link. A shared bill for three or more people lives in one place, not split across pair ledgers.
@@ -89,6 +91,7 @@ server/         Express API, SQLite schema, migrations, and push sender
 shared/         Ledger calculations shared by the app and the API
 designs/        Screen explorations and design notes
 docs/           Product spec, architecture decisions, and working notes
+site/           Official website (kaesu.atharvdange.com), deployed on Vercel
 ```
 
 ## Documentation
@@ -101,5 +104,6 @@ docs/           Product spec, architecture decisions, and working notes
 
 Built by **Atharv Dange**.
 
+- Website: [kaesu.atharvdange.com](https://kaesu.atharvdange.com)
 - X: [@atharvdangedev](https://x.com/atharvdangedev)
 - GitHub: [atharvdange618](https://github.com/atharvdange618)

@@ -1,6 +1,6 @@
 # Kaesu product spec
 
-**Date:** 2026-12-14 · **Status:** V1 built except API hosting. Decisions with rationale live in `docs/decisions.md` (D-001 to D-025). This spec states what the product does.
+**Date:** 2026-12-14 · **Status:** V1 built, API hosted. The API runs at https://kaesu-api.atharvdange.com and the official website is https://kaesu.atharvdange.com. Decisions with rationale live in `docs/decisions.md` (D-001 to D-026). This spec states what the product does.
 
 ## Idea
 
@@ -69,7 +69,7 @@ Out: personal spending logs; percentage split presets; multiple payers per expen
 
 All five open questions from the first draft were settled on 2026-12-14, along with backend, invite, money-storage, and push decisions the draft had not raised. The rulings with rationale live in `docs/decisions.md`:
 
-- Backend and database: Express 5 API over SQLite on a single process (D-012). Hosting is still open; a single VPS is the expected home.
+- Backend and database: Express 5 API over SQLite on a single process (D-012). Hosted on the VPS at https://kaesu-api.atharvdange.com, with the public website at https://kaesu.atharvdange.com.
 - Auth: Clerk, Google plus email code, no phone OTP (D-013).
 - Invites and membership: invite links, flat membership with no admin role (D-014).
 - Currency: INR only (D-015).

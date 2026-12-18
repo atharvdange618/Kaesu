@@ -3,6 +3,7 @@ import { Redirect, useLocalSearchParams, useRouter, type Href } from 'expo-route
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +12,7 @@ import {
   View,
 } from 'react-native';
 
+import { KAESU_WEBSITE_LABEL, KAESU_WEBSITE_URL } from '@/constants/links';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { goHome } from '@/lib/navigation';
 
@@ -343,6 +345,20 @@ export default function SignIn() {
           {errorMessage}
         </Text>
       ) : null}
+
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel="Open the Kaesu website"
+        hitSlop={8}
+        onPress={() =>
+          void Linking.openURL(KAESU_WEBSITE_URL).catch((error: unknown) => {
+            console.error('Opening the Kaesu website failed', error);
+          })
+        }
+        style={styles.footerLink}
+      >
+        <Text style={styles.footerText}>Learn more at {KAESU_WEBSITE_LABEL}</Text>
+      </Pressable>
     </ScrollView>
   );
 }
@@ -449,6 +465,16 @@ const styles = StyleSheet.create({
   linkText: {
     color: colors.accent,
     fontSize: fontSize.body,
+    fontWeight: '600',
+  },
+  footerLink: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+  },
+  footerText: {
+    color: colors.accent,
+    fontSize: fontSize.caption,
     fontWeight: '600',
   },
   errorText: {

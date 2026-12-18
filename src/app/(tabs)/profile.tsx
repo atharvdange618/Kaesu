@@ -4,6 +4,7 @@ import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -15,6 +16,7 @@ import {
 
 import { Avatar } from '@/components/Avatar';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { KAESU_WEBSITE_LABEL, KAESU_WEBSITE_URL } from '@/constants/links';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { createApiClient, resolveApiBaseUrl } from '@/lib/api';
 import { ledgerErrorMessage, useLedgerData } from '@/lib/ledger-data';
@@ -354,6 +356,30 @@ export default function ProfileScreen() {
               <Text style={styles.rowValue}>{email}</Text>
               <Text style={styles.meta}>Managed by your sign-in</Text>
             </View>
+          </View>
+        </View>
+
+        <Text style={[styles.caption, styles.sectionLabel]}>About Kaesu</Text>
+        <View style={[styles.card, styles.sectionCard]}>
+          <View style={[styles.row, styles.firstRow, styles.lastRow]}>
+            <View style={styles.grow}>
+              <Text style={styles.caption}>Website</Text>
+              <Text style={styles.rowValue}>{KAESU_WEBSITE_LABEL}</Text>
+              <Text style={styles.meta}>How Kaesu works, the FAQ and the privacy policy</Text>
+            </View>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel="Open the Kaesu website"
+              hitSlop={8}
+              onPress={() =>
+                void Linking.openURL(KAESU_WEBSITE_URL).catch((error: unknown) => {
+                  console.error('Opening the Kaesu website failed', error);
+                })
+              }
+              style={styles.rowActionButton}
+            >
+              <Text style={styles.rowActionText}>Open</Text>
+            </Pressable>
           </View>
         </View>
       </ScrollView>

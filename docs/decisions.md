@@ -226,3 +226,12 @@ Locked product decisions, 2026-12-14. Format follows Tabi's `docs/decisions.md`.
 **Decision.** Push titles and bodies carry the actor, action, amount, category, note when present, and ledger name. Expense adds read like "Atharv added Rent" with "₹1,200 in Flat 402 · December rent"; edits include old and new amounts when the amount changed; deletes name the actor and category; settlements read "Meera paid Atharv"; fixed recurring bills read "Rent bill logged"; variable reminders name the bill and ledger. Ledger and entry IDs still ride only in the data payload, never in the visible text, and a tap still opens the ledger Home.
 **Rejected.** Generic bodies from D-020: safe on a lock screen, but they do not help the reader decide to open the app.
 **Consequences.** Notification text now exposes names, amounts, notes, and ledger names on the lock screen. Notification read state, taps, and feed state still stay in the app.
+
+## D-026: The official website lives at kaesu.atharvdange.com
+
+**Date:** 2026-12-18 · **Status:** Accepted
+
+**Context.** The public site in `site/` is deployed on Vercel, and the app, README and package metadata had no single canonical address to point people at. A preview deployment URL changes with project settings and reads as a draft.
+**Decision.** `https://kaesu.atharvdange.com` is the official website. Every surface that links to Kaesu's website uses it: the README, `package.json`'s `homepage`, the app's Profile About card and the sign-in footer (via `src/constants/links.ts`), and the site's canonical, Open Graph and Twitter card tags with `site/assets/og-image.png` as the preview image.
+**Rejected.** The `vercel.app` deployment URL as the public link; it is an implementation detail, not the product address.
+**Consequences.** The domain lives in one app constant and one site canonical tag per page. Changing the domain means updating both, plus the package metadata and README.
