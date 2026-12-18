@@ -8,6 +8,8 @@ Kaesu is an Android app built for flatmates and friend groups who cover bills fo
 
 Website: **[kaesu.atharvdange.com](https://kaesu.atharvdange.com)**
 
+![Kaesu landing page with the headline "Who owes whom, always current." and a sample Flat 402 ledger](site/assets/og-image.png)
+
 ## What Kaesu does
 
 - **One ledger per home or group.** Share it with an invite link. A shared bill for three or more people lives in one place, not split across pair ledgers.
