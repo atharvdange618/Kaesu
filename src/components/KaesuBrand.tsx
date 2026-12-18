@@ -1,0 +1,52 @@
+import {
+  Image,
+  StyleSheet,
+  Text,
+  View,
+  type ImageSourcePropType,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
+
+import { colors, fontSize, radius, spacing } from '@/constants/theme';
+
+export function KaesuBrand({
+  style,
+  textStyle,
+}: {
+  style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>;
+}) {
+  return (
+    <View accessibilityLabel="Kaesu" accessible style={[styles.container, style]}>
+      <Image
+        accessible={false}
+        source={require<ImageSourcePropType>('../../assets/images/icon.png')}
+        style={styles.mark}
+      />
+      <Text accessible={false} style={[styles.wordmark, textStyle]}>
+        Kaesu
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  mark: {
+    borderRadius: radius.chip,
+    height: 28,
+    width: 28,
+  },
+  wordmark: {
+    color: colors.ink,
+    fontSize: fontSize.heading,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+  },
+});

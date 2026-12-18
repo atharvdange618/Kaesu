@@ -1,19 +1,12 @@
 import { isClerkAPIResponseError, useAuth, useSignIn, useSignUp, useSSO } from '@clerk/expo';
 import { Redirect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Linking,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { KAESU_WEBSITE_LABEL, KAESU_WEBSITE_URL } from '@/constants/links';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
+import { LoadingScreen } from '@/components/LoadingScreen';
+import { KaesuBrand } from '@/components/KaesuBrand';
 import { goHome } from '@/lib/navigation';
 
 type Step = 'email' | 'code';
@@ -66,19 +59,21 @@ export default function SignIn() {
 
   if (!isLoaded) {
     return (
-      <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
-        <Text style={styles.muted}>Loading Kaesu…</Text>
-      </View>
+      <LoadingScreen
+        title="Getting your account ready"
+        description="Checking your sign-in before opening Kaesu."
+        tip="Your shared expenses stay with your group across devices."
+      />
     );
   }
 
   if (isSignedIn && afterAuthPath.startsWith('/(tabs)')) {
     return (
-      <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
-        <Text style={styles.muted}>Loading Kaesu…</Text>
-      </View>
+      <LoadingScreen
+        title="Opening your ledger"
+        description="Your account is ready. Taking you back to your group."
+        tip="Your shared expenses stay with your group across devices."
+      />
     );
   }
 
@@ -228,7 +223,7 @@ export default function SignIn() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <View style={styles.header}>
-        <Text style={styles.title}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.title} />
         <Text style={styles.subtitle}>
           One shared ledger for your home. Sign in to see who owes whom.
         </Text>
@@ -367,11 +362,6 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
-  },
-  centered: {
-    alignItems: 'center',
-    gap: spacing.md,
-    justifyContent: 'center',
   },
   content: {
     padding: spacing.md,

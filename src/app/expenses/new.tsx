@@ -2,18 +2,11 @@ import { useAuth, useUser } from '@clerk/expo';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { KaesuBrand } from '@/components/KaesuBrand';
+import { LoadingScreen } from '@/components/LoadingScreen';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { ApiClientError, createApiClient, resolveApiBaseUrl, type LedgerMember } from '@/lib/api';
 import { EXPENSE_CATEGORY_KEYS, labelOfCategory, type ExpenseCategoryKey } from '@/lib/categories';
@@ -62,10 +55,11 @@ export default function NewExpense() {
 
   if (!isLoaded) {
     return (
-      <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
-        <Text style={styles.mutedText}>Loading Kaesu…</Text>
-      </View>
+      <LoadingScreen
+        title="Getting your account ready"
+        description="Checking your sign-in before opening the expense form."
+        tip="Only the people you select share an expense."
+      />
     );
   }
 
@@ -376,7 +370,7 @@ function ExpenseForm({
   if (!ledgerId) {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.title} />
         <View style={styles.card}>
           <Text style={styles.bodyText}>Missing ledger. Go back and open the ledger again.</Text>
         </View>
@@ -394,17 +388,18 @@ function ExpenseForm({
 
   if (loadState === 'loading') {
     return (
-      <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading the ledger" color={colors.accent} />
-        <Text style={styles.mutedText}>Loading the ledger…</Text>
-      </View>
+      <LoadingScreen
+        title="Getting the ledger ready"
+        description="Loading members, categories, and the latest split details."
+        tip="Choose who shares the cost, then split it equally or enter exact amounts."
+      />
     );
   }
 
   if (loadState === 'error') {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.title} />
         <View style={styles.card}>
           <Text style={styles.bodyText}>{loadError}</Text>
         </View>
@@ -426,7 +421,7 @@ function ExpenseForm({
   if (members.length === 0) {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.title} />
         <View style={styles.card}>
           <Text style={styles.bodyText}>
             No active members can share expenses in this ledger yet. Open the ledger from home to
@@ -462,7 +457,7 @@ function ExpenseForm({
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.header}>
-        <Text style={styles.title}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.title} />
         <Text style={styles.subtitle}>
           {expenseId ? `Edit expense in ${ledgerName}` : `Add an expense to ${ledgerName}`}
         </Text>
@@ -826,12 +821,6 @@ const styles = StyleSheet.create({
   screen: {
     backgroundColor: colors.background,
     flex: 1,
-  },
-  centered: {
-    alignItems: 'center',
-    gap: spacing.md,
-    justifyContent: 'center',
-    padding: spacing.md,
   },
   content: {
     gap: spacing.lg,

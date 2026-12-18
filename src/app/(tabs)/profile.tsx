@@ -3,7 +3,6 @@ import * as SecureStore from 'expo-secure-store';
 import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import {
-  ActivityIndicator,
   Linking,
   Platform,
   Pressable,
@@ -16,6 +15,7 @@ import {
 
 import { Avatar } from '@/components/Avatar';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { LoadingScreen } from '@/components/LoadingScreen';
 import { KAESU_WEBSITE_LABEL, KAESU_WEBSITE_URL } from '@/constants/links';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { createApiClient, resolveApiBaseUrl } from '@/lib/api';
@@ -47,10 +47,11 @@ export default function ProfileScreen() {
 
   if (!isLoaded) {
     return (
-      <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
-        <Text style={styles.mutedText}>Loading Kaesu…</Text>
-      </View>
+      <LoadingScreen
+        title="Getting your account ready"
+        description="Checking your sign-in before opening your profile."
+        tip="Your name and UPI ID help your group know who paid."
+      />
     );
   }
 
@@ -426,12 +427,6 @@ const styles = StyleSheet.create({
   screen: {
     backgroundColor: colors.background,
     flex: 1,
-  },
-  centered: {
-    alignItems: 'center',
-    gap: spacing.md,
-    justifyContent: 'center',
-    padding: spacing.md,
   },
   content: {
     padding: spacing.md,

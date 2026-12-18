@@ -1,4 +1,4 @@
-# Kaesu
+# ![Kaesu logo](site/assets/kaesu-lockup.svg)
 
 **Shared expense ledgers for roommates and friends.**
 

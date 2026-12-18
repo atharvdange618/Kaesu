@@ -1,17 +1,11 @@
 import { useAuth } from '@clerk/expo';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
+import { KaesuBrand } from '@/components/KaesuBrand';
+import { LoadingScreen } from '@/components/LoadingScreen';
 import { ApiClientError, createApiClient, resolveApiBaseUrl } from '@/lib/api';
 import { goHome } from '@/lib/navigation';
 
@@ -29,10 +23,11 @@ export default function JoinLedger() {
 
   if (!isLoaded) {
     return (
-      <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
-        <Text style={styles.mutedText}>Loading Kaesu…</Text>
-      </View>
+      <LoadingScreen
+        title="Opening your invite"
+        description="Confirming your sign-in before loading the ledger."
+        tip="Joining a ledger adds its expenses and repayments to your activity."
+      />
     );
   }
 
@@ -44,7 +39,7 @@ export default function JoinLedger() {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <View style={styles.header}>
-          <Text style={styles.title}>Kaesu</Text>
+          <KaesuBrand textStyle={styles.title} />
           <Text style={styles.subtitle}>You were invited to a ledger.</Text>
         </View>
         <View style={styles.form}>
@@ -88,7 +83,7 @@ export default function JoinLedger() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <View style={styles.header}>
-        <Text style={styles.title}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.title} />
         <Text style={styles.subtitle}>You were invited to a ledger.</Text>
       </View>
 
@@ -155,12 +150,6 @@ const styles = StyleSheet.create({
   screen: {
     backgroundColor: colors.background,
     flex: 1,
-  },
-  centered: {
-    alignItems: 'center',
-    gap: spacing.md,
-    justifyContent: 'center',
-    padding: spacing.md,
   },
   content: {
     gap: spacing.lg,

@@ -1,18 +1,11 @@
 import { useAuth, useUser } from '@clerk/expo';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Platform,
-  Pressable,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { KaesuBrand } from '@/components/KaesuBrand';
+import { LoadingScreen } from '@/components/LoadingScreen';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { createApiClient, resolveApiBaseUrl, type LedgerInvite } from '@/lib/api';
 import { formatDateLabel, toDateString } from '@/lib/format';
@@ -37,10 +30,11 @@ export default function InvitesScreenRoute() {
 
   if (!isLoaded) {
     return (
-      <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
-        <Text style={styles.mutedText}>Loading Kaesu…</Text>
-      </View>
+      <LoadingScreen
+        title="Getting your account ready"
+        description="Checking your sign-in before opening this ledger’s invites."
+        tip="Invite links expire after seven days and can be revoked."
+      />
     );
   }
 
@@ -167,7 +161,7 @@ function InvitesScreen({
   if (!ledgerId) {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.title} />
         <View style={styles.card}>
           <Text style={styles.cardText}>
             This invite link is incomplete. Open it from the ledger drawer on the home screen.
@@ -187,17 +181,18 @@ function InvitesScreen({
 
   if (loadState === 'loading') {
     return (
-      <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading invites" color={colors.accent} />
-        <Text style={styles.mutedText}>Loading invites…</Text>
-      </View>
+      <LoadingScreen
+        title="Preparing your invites"
+        description="Checking the active links for this ledger."
+        tip="Invite links expire after seven days and can be revoked."
+      />
     );
   }
 
   if (loadState === 'error') {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.title} />
         <View style={styles.card}>
           <Text style={styles.cardText}>{loadError}</Text>
         </View>
@@ -345,12 +340,6 @@ const styles = StyleSheet.create({
   screen: {
     backgroundColor: colors.background,
     flex: 1,
-  },
-  centered: {
-    alignItems: 'center',
-    gap: spacing.md,
-    justifyContent: 'center',
-    padding: spacing.md,
   },
   content: {
     padding: spacing.md,

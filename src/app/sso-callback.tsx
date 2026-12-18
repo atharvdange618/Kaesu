@@ -1,6 +1,4 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-
-import { colors, fontSize, spacing } from '@/constants/theme';
+import { LoadingScreen } from '@/components/LoadingScreen';
 
 /**
  * Clerk's browser SSO returns here (the useSSO default redirect,
@@ -11,24 +9,10 @@ import { colors, fontSize, spacing } from '@/constants/theme';
  */
 export default function SSOCallback() {
   return (
-    <View style={styles.screen}>
-      <ActivityIndicator accessibilityLabel="Signing you in" color={colors.accent} />
-      <Text style={styles.text}>Signing you in…</Text>
-    </View>
+    <LoadingScreen
+      title="Finishing your sign-in"
+      description="Confirming your account before opening Kaesu."
+      tip="Your shared expenses stay with your group across devices."
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    alignItems: 'center',
-    backgroundColor: colors.background,
-    flex: 1,
-    gap: spacing.md,
-    justifyContent: 'center',
-    padding: spacing.md,
-  },
-  text: {
-    color: colors.inkMuted,
-    fontSize: fontSize.body,
-  },
-});

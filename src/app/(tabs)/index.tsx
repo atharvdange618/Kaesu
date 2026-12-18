@@ -2,7 +2,6 @@ import { useAuth, useUser } from '@clerk/expo';
 import { Redirect, useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -14,6 +13,8 @@ import {
 
 import { Avatar } from '@/components/Avatar';
 import { ExpenseRow } from '@/components/ExpenseRow';
+import { KaesuBrand } from '@/components/KaesuBrand';
+import { LoadingScreen } from '@/components/LoadingScreen';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { labelOfCategory } from '@/lib/categories';
 import { ledgerErrorMessage, useLedgerData } from '@/lib/ledger-data';
@@ -26,10 +27,11 @@ export default function Index() {
 
   if (!isLoaded) {
     return (
-      <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
-        <Text style={styles.mutedText}>Loading Kaesu…</Text>
-      </View>
+      <LoadingScreen
+        title="Getting your account ready"
+        description="Checking your sign-in before opening your shared ledger."
+        tip="Kaesu keeps household costs and repayments together."
+      />
     );
   }
 
@@ -120,17 +122,18 @@ function HomeScreen() {
 
   if (data.state.kind === 'loading') {
     return (
-      <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading your ledger" color={colors.accent} />
-        <Text style={styles.mutedText}>Loading your ledger…</Text>
-      </View>
+      <LoadingScreen
+        title="Pulling your ledger together"
+        description="Checking the latest balances and expenses."
+        tip="Balances update when anyone logs a cost or records a repayment."
+      />
     );
   }
 
   if (data.state.kind === 'error') {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Text style={styles.brand}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.brand} />
         <View style={styles.card}>
           <Text style={styles.cardText}>{data.state.message}</Text>
         </View>
@@ -153,7 +156,7 @@ function HomeScreen() {
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.brand}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.brand} />
         <View style={styles.section}>
           <Text style={styles.heading}>Create your first ledger</Text>
           <Text style={styles.mutedText}>
@@ -286,7 +289,7 @@ function HomeScreen() {
               </View>
             </Pressable>
             <View>
-              <Text style={styles.brand}>Kaesu</Text>
+              <KaesuBrand textStyle={styles.brand} />
               <Text style={styles.subtitle}>
                 {ledger.name} · {members.length} members · INR
               </Text>
@@ -586,12 +589,6 @@ const styles = StyleSheet.create({
   screen: {
     backgroundColor: colors.background,
     flex: 1,
-  },
-  centered: {
-    alignItems: 'center',
-    gap: spacing.md,
-    justifyContent: 'center',
-    padding: spacing.md,
   },
   content: {
     gap: spacing.lg,

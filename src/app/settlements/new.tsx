@@ -3,7 +3,6 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Linking,
   Platform,
   Pressable,
@@ -15,6 +14,8 @@ import {
 } from 'react-native';
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
+import { LoadingScreen } from '@/components/LoadingScreen';
+import { KaesuBrand } from '@/components/KaesuBrand';
 import { ApiClientError, createApiClient, resolveApiBaseUrl, type LedgerMember } from '@/lib/api';
 import {
   formatDateLabel,
@@ -56,10 +57,11 @@ export default function NewSettlement() {
 
   if (!isLoaded) {
     return (
-      <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
-        <Text style={styles.mutedText}>Loading Kaesu…</Text>
-      </View>
+      <LoadingScreen
+        title="Getting your account ready"
+        description="Checking your sign-in before opening the settle-up flow."
+        tip="A payment is recorded after you confirm its details."
+      />
     );
   }
 
@@ -255,7 +257,7 @@ function SettlementForm({
   if (!paramsValid) {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.title} />
         <View style={styles.card}>
           <Text style={styles.bodyText}>
             This settle link is incomplete. Open it from a transfer on the home screen.
@@ -275,17 +277,18 @@ function SettlementForm({
 
   if (loadState === 'loading') {
     return (
-      <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading the ledger" color={colors.accent} />
-        <Text style={styles.mutedText}>Loading the ledger…</Text>
-      </View>
+      <LoadingScreen
+        title="Checking the ledger"
+        description="Loading balances and members before you record a repayment."
+        tip="A payment is recorded after you confirm its amount and date."
+      />
     );
   }
 
   if (loadState === 'error') {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.title} />
         <View style={styles.card}>
           <Text style={styles.bodyText}>{loadError}</Text>
         </View>
@@ -311,7 +314,7 @@ function SettlementForm({
   if (!peopleKnown) {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.title} />
         <View style={styles.card}>
           <Text style={styles.bodyText}>
             This settle link does not match anyone in this ledger. Open the transfer from the home
@@ -339,7 +342,7 @@ function SettlementForm({
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.header}>
-        <Text style={styles.title}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.title} />
         <Text style={styles.subtitle}>Record a settlement</Text>
       </View>
 
@@ -546,12 +549,6 @@ const styles = StyleSheet.create({
   screen: {
     backgroundColor: colors.background,
     flex: 1,
-  },
-  centered: {
-    alignItems: 'center',
-    gap: spacing.md,
-    justifyContent: 'center',
-    padding: spacing.md,
   },
   content: {
     gap: spacing.lg,

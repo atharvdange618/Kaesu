@@ -3,6 +3,7 @@
     "name": "Kaesu",
     "slug": "kaesu",
     "version": "1.0.0",
+    "primaryColor": "#294431",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "kaesu",

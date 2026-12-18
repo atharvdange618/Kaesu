@@ -1,18 +1,11 @@
 import { useAuth, useUser } from '@clerk/expo';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
+import { LoadingScreen } from '@/components/LoadingScreen';
+import { KaesuBrand } from '@/components/KaesuBrand';
 import {
   createApiClient,
   resolveApiBaseUrl,
@@ -38,10 +31,11 @@ export default function RecurringScreenRoute() {
 
   if (!isLoaded) {
     return (
-      <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
-        <Text style={styles.mutedText}>Loading Kaesu…</Text>
-      </View>
+      <LoadingScreen
+        title="Getting your account ready"
+        description="Checking your sign-in before opening your recurring bills."
+        tip="Fixed bills auto-log; variable bills remind the usual payer."
+      />
     );
   }
 
@@ -339,7 +333,7 @@ function RecurringScreen({
   if (!ledgerId) {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.title} />
         <View style={styles.card}>
           <Text style={styles.cardText}>
             Missing ledger. Open recurring bills from the ledger drawer on the home screen.
@@ -359,17 +353,18 @@ function RecurringScreen({
 
   if (loadState === 'loading' || data.state.kind === 'loading') {
     return (
-      <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading recurring bills" color={colors.accent} />
-        <Text style={styles.mutedText}>Loading recurring bills…</Text>
-      </View>
+      <LoadingScreen
+        title="Finding your recurring bills"
+        description="Checking due dates, reminders, and saved templates."
+        tip="Fixed bills auto-log; variable bills remind the usual payer."
+      />
     );
   }
 
   if (loadState === 'error') {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.title} />
         <View style={styles.card}>
           <Text style={styles.cardText}>{loadError}</Text>
         </View>
@@ -852,12 +847,6 @@ const styles = StyleSheet.create({
   screen: {
     backgroundColor: colors.background,
     flex: 1,
-  },
-  centered: {
-    alignItems: 'center',
-    gap: spacing.md,
-    justifyContent: 'center',
-    padding: spacing.md,
   },
   content: {
     gap: spacing.md,

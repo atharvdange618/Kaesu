@@ -1,17 +1,11 @@
 import { useAuth } from '@clerk/expo';
 import { Redirect, useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
+import { LoadingScreen } from '@/components/LoadingScreen';
+import { KaesuBrand } from '@/components/KaesuBrand';
 import { goHome } from '@/lib/navigation';
 
 export default function JoinWithCode() {
@@ -23,10 +17,11 @@ export default function JoinWithCode() {
 
   if (!isLoaded) {
     return (
-      <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
-        <Text style={styles.mutedText}>Loading Kaesu…</Text>
-      </View>
+      <LoadingScreen
+        title="Checking your sign-in"
+        description="Your invite will open as soon as your account is ready."
+        tip="Joining a ledger adds it to your shared activity."
+      />
     );
   }
 
@@ -51,7 +46,7 @@ export default function JoinWithCode() {
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.header}>
-        <Text style={styles.title}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.title} />
         <Text style={styles.subtitle}>Join a ledger someone invited you to.</Text>
       </View>
 
@@ -98,12 +93,6 @@ const styles = StyleSheet.create({
   screen: {
     backgroundColor: colors.background,
     flex: 1,
-  },
-  centered: {
-    alignItems: 'center',
-    gap: spacing.md,
-    justifyContent: 'center',
-    padding: spacing.md,
   },
   content: {
     gap: spacing.lg,

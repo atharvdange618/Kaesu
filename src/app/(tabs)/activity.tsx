@@ -1,19 +1,13 @@
 import { useAuth, useUser } from '@clerk/expo';
 import { Redirect, useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ActivityRow } from '@/components/ActivityRow';
 import { Avatar } from '@/components/Avatar';
 import { ExpenseRow } from '@/components/ExpenseRow';
+import { KaesuBrand } from '@/components/KaesuBrand';
+import { LoadingScreen } from '@/components/LoadingScreen';
 import { SettlementRow } from '@/components/SettlementRow';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import type { Expense, Settlement } from '@/lib/api';
@@ -58,10 +52,11 @@ export default function ActivityScreen() {
 
   if (!isLoaded) {
     return (
-      <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading Kaesu" color={colors.accent} />
-        <Text style={styles.mutedText}>Loading Kaesu…</Text>
-      </View>
+      <LoadingScreen
+        title="Getting your account ready"
+        description="Checking your sign-in before loading your activity."
+        tip="Kaesu keeps household costs and repayments together."
+      />
     );
   }
 
@@ -77,17 +72,18 @@ export default function ActivityScreen() {
 
   if (data.state.kind === 'loading') {
     return (
-      <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading activity" color={colors.accent} />
-        <Text style={styles.mutedText}>Loading activity…</Text>
-      </View>
+      <LoadingScreen
+        title="Gathering your activity"
+        description="Bringing expenses and repayments from your ledgers into one timeline."
+        tip="Open an expense from the timeline to review or correct it."
+      />
     );
   }
 
   if (data.state.kind === 'error') {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Text style={styles.brand}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.brand} />
         <View style={styles.card}>
           <Text style={styles.cardText}>{data.state.message}</Text>
         </View>
@@ -107,7 +103,7 @@ export default function ActivityScreen() {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <View style={styles.headerRow}>
-          <Text style={styles.brand}>Kaesu</Text>
+          <KaesuBrand textStyle={styles.brand} />
           <Avatar name={clerkName} tint="me" />
         </View>
         <Text style={styles.title}>Activity</Text>
@@ -218,7 +214,7 @@ export default function ActivityScreen() {
       }
     >
       <View style={styles.headerRow}>
-        <Text style={styles.brand}>Kaesu</Text>
+        <KaesuBrand textStyle={styles.brand} />
         <Avatar name={clerkName} tint="me" />
       </View>
       <Text style={styles.title}>Activity</Text>
@@ -311,12 +307,6 @@ const styles = StyleSheet.create({
   screen: {
     backgroundColor: colors.background,
     flex: 1,
-  },
-  centered: {
-    alignItems: 'center',
-    gap: spacing.md,
-    justifyContent: 'center',
-    padding: spacing.md,
   },
   content: {
     gap: spacing.sm,
