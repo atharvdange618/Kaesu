@@ -244,14 +244,23 @@ footer {
 footer .wrap {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 16px;
   justify-content: space-between;
 }
 footer a {
   color: var(--muted);
-  margin-left: 8px;
   display: inline-block;
   padding: 8px;
+}
+footer span:first-child a {
+  padding: 0;
+}
+footer span:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2px;
+  margin: -8px;
 }
 .doc {
   max-width: 72ch;
@@ -372,11 +381,12 @@ header.nav {
 .hero {
   position: relative;
   isolation: isolate;
+  overflow: hidden;
   width: 100%;
   max-width: none;
   min-height: 100svh;
   margin: calc(-1 * var(--nav-height)) 0 0;
-  padding: calc(clamp(52px, 8vh, 88px) + var(--nav-height)) max(24px, calc((100vw - 1160px) / 2))
+  padding: calc(clamp(52px, 8vh, 88px) + var(--nav-height)) max(24px, calc((100% - 1112px) / 2))
     clamp(52px, 8vh, 88px);
   grid-template-columns: 1.04fr 0.96fr;
   gap: clamp(36px, 7vw, 88px);
@@ -598,7 +608,8 @@ footer {
 
 @media (max-width: 820px) {
   .hero {
-    min-height: 100svh;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
     padding-top: calc(56px + var(--nav-height));
     padding-bottom: 56px;
     gap: 36px;
@@ -612,6 +623,12 @@ footer {
 
   .hero h1 {
     max-width: 12ch;
+  }
+
+  .ledger {
+    justify-self: start;
+    width: 100%;
+    max-width: 460px;
   }
 }
 
@@ -634,15 +651,14 @@ footer {
   }
 
   .hero {
-    min-height: 100svh;
     padding-top: calc(48px + var(--nav-height));
-    padding-right: 20px;
+    padding-right: 24px;
     padding-bottom: 48px;
-    padding-left: 20px;
+    padding-left: 24px;
   }
 
   .hero h1 {
-    font-size: clamp(46px, 13vw, 62px);
+    font-size: clamp(42px, 12.5vw, 58px);
   }
 
   .hero .btn {
