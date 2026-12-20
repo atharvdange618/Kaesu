@@ -2,6 +2,20 @@ import type { useRouter, Href } from 'expo-router';
 
 type AppRouter = ReturnType<typeof useRouter>;
 
+export function resolveAfterAuthPath(redirect: unknown): string {
+  if (
+    typeof redirect === 'string' &&
+    (redirect === '/join' ||
+      redirect.startsWith('/join/') ||
+      redirect.startsWith('/expenses/new') ||
+      redirect.startsWith('/settlements/new'))
+  ) {
+    return redirect;
+  }
+
+  return '/(tabs)/index';
+}
+
 /**
  * Return to the tab shell's Home tab. A href to the (tabs) index does not
  * match from stack screens (verified on device), so pop the stack to its

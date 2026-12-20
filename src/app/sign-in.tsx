@@ -1,13 +1,15 @@
 import { isClerkAPIResponseError, useAuth, useSignIn, useSignUp, useSSO } from '@clerk/expo';
+import { Image } from 'expo-image';
 import { Redirect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { KAESU_WEBSITE_LABEL, KAESU_WEBSITE_URL } from '@/constants/links';
+import { KAESU_WEBSITE_URL } from '@/constants/links';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { KaesuBrand } from '@/components/KaesuBrand';
-import { goHome } from '@/lib/navigation';
+import { goHome, resolveAfterAuthPath } from '@/lib/navigation';
 
 type Step = 'email' | 'code';
 type CodeMode = 'sign-in' | 'sign-up';
@@ -26,15 +28,9 @@ function isIdentifierNotFound(error: unknown): boolean {
 
 export default function SignIn() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { redirect } = useLocalSearchParams<{ redirect?: string }>();
-  const afterAuthPath =
-    typeof redirect === 'string' &&
-    (redirect === '/join' ||
-      redirect.startsWith('/join/') ||
-      redirect.startsWith('/expenses/new') ||
-      redirect.startsWith('/settlements/new'))
-      ? redirect
-      : '/(tabs)/index';
+  const afterAuthPath = resolveAfterAuthPath(redirect);
   const { isLoaded, isSignedIn } = useAuth();
   const { startSSOFlow } = useSSO();
   const { signIn, fetchStatus: signInStatus } = useSignIn();
@@ -104,7 +100,11 @@ export default function SignIn() {
       } = await startSSOFlow({ strategy: 'oauth_google' });
       if (createdSessionId && setActive) {
         await setActive({ session: createdSessionId });
-        goHome(router);
+        if (afterAuthPath.startsWith('/(tabs)')) {
+          goHome(router);
+        } else {
+          router.replace(afterAuthPath as Href);
+        }
       } else if (ssoSignIn?.status === 'needs_second_factor') {
         setErrorMessage('Google sign-in needs a second verification step. Use email code below.');
       } else if (ssoSignUp?.status === 'missing_requirements') {
@@ -221,125 +221,194 @@ export default function SignIn() {
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <View style={styles.header}>
-        <KaesuBrand textStyle={styles.title} />
-        <Text style={styles.subtitle}>
-          One shared ledger for your home. Sign in to see who owes whom.
-        </Text>
-      </View>
-
-      <View nativeID="clerk-captcha" />
-
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Continue with Google"
-        disabled={busy}
-        onPress={() => void handleGoogle()}
-        style={({ pressed }) => [
-          styles.googleButton,
-          pressed && styles.buttonPressed,
-          busy && styles.buttonBusy,
-        ]}
-      >
-        <Text style={styles.googleButtonText}>
-          {googleBusy ? 'Opening Google…' : 'Continue with Google'}
-        </Text>
-      </Pressable>
-
-      <Text style={styles.divider}>or use email code</Text>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.md }]}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+    >
+      <KaesuBrand style={styles.brand} />
 
       {step === 'email' ? (
-        <View style={styles.form}>
-          <Text style={styles.fieldLabel}>Email address</Text>
-          <TextInput
-            accessibilityLabel="Email address"
-            autoCapitalize="none"
-            autoComplete="email"
-            editable={!busy}
-            keyboardType="email-address"
-            onChangeText={setEmail}
-            placeholder="you@example.com"
-            placeholderTextColor={colors.inkMuted}
-            style={styles.input}
-            textContentType="emailAddress"
-            value={email}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Email me a code"
-            disabled={busy}
-            onPress={() => void handleSendCode()}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              pressed && styles.buttonPressed,
-              busy && styles.buttonBusy,
-            ]}
-          >
-            <Text style={styles.primaryButtonText}>{busy ? 'Sending…' : 'Email me a code'}</Text>
-          </Pressable>
-          <Text style={styles.muted}>New here? The same code creates your account.</Text>
+        <View style={styles.welcome}>
+          <View style={styles.hero}>
+            <View style={styles.heroCircle} />
+            <Text accessibilityRole="header" style={styles.heroTitle}>
+              Shared expenses,{`\n`}made simple.
+            </Text>
+            <Text style={styles.heroDescription}>
+              Split bills with your flatmates, track balances and settle up together.
+            </Text>
+            <View style={styles.preview}>
+              <View style={styles.previewIcon}>
+                <Text style={styles.previewIconText}>₹</Text>
+              </View>
+              <View style={styles.previewCopy}>
+                <Text style={styles.previewTitle}>Groceries</Text>
+                <Text style={styles.previewDetail}>Example split · 3 people</Text>
+              </View>
+              <View style={styles.previewAmount}>
+                <Text style={styles.previewTitle}>₹400</Text>
+                <Text style={styles.previewDetail}>each</Text>
+              </View>
+            </View>
+          </View>
         </View>
       ) : (
-        <View style={styles.form}>
-          <Text style={styles.fieldLabel}>Code sent to {email.trim()}</Text>
-          <TextInput
-            accessibilityLabel="Email verification code"
-            autoComplete="sms-otp"
-            editable={!busy}
-            keyboardType="number-pad"
-            onChangeText={setCode}
-            placeholder="123456"
-            placeholderTextColor={colors.inkMuted}
-            style={styles.input}
-            textContentType="oneTimeCode"
-            value={code}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Verify code and sign in"
-            disabled={busy}
-            onPress={() => void handleVerifyCode()}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              pressed && styles.buttonPressed,
-              busy && styles.buttonBusy,
-            ]}
-          >
-            <Text style={styles.primaryButtonText}>
-              {busy ? 'Checking…' : 'Verify and sign in'}
-            </Text>
-          </Pressable>
-          <View style={styles.linkRow}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Resend code"
-              disabled={busy}
-              hitSlop={8}
-              onPress={() => void handleResendCode()}
-              style={styles.linkButton}
-            >
-              <Text style={styles.linkText}>Resend code</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Use a different email"
-              disabled={busy}
-              hitSlop={8}
-              onPress={() => void handleUseDifferentEmail()}
-              style={styles.linkButton}
-            >
-              <Text style={styles.linkText}>Use a different email</Text>
-            </Pressable>
+        <View style={styles.verificationHeader}>
+          <View style={styles.verificationIcon}>
+            <Text style={styles.verificationIconText}>@</Text>
           </View>
+          <Text accessibilityRole="header" style={styles.title}>
+            Check your email
+          </Text>
+          <Text style={styles.subtitle}>
+            Enter the verification code we sent to {email.trim()}.
+          </Text>
         </View>
       )}
 
-      {errorMessage ? (
-        <Text accessibilityRole="alert" style={styles.errorText}>
-          {errorMessage}
-        </Text>
-      ) : null}
+      <View nativeID="clerk-captcha" />
+
+      <View style={styles.authPanel}>
+        {step === 'email' ? (
+          <>
+            <View style={styles.formHeading}>
+              <Text accessibilityRole="header" style={styles.title}>
+                Get started
+              </Text>
+              <Text style={styles.subtitle}>Sign in or create an account in seconds.</Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Continue with Google"
+              disabled={busy}
+              onPress={() => void handleGoogle()}
+              style={({ pressed }) => [
+                styles.googleButton,
+                pressed && styles.buttonPressed,
+                busy && styles.buttonBusy,
+              ]}
+            >
+              <Image
+                accessible={false}
+                source={require<number>('../../assets/images/google-sign-in.png')}
+                contentFit="contain"
+                style={styles.googleLogo}
+              />
+              <Text style={styles.googleButtonText}>
+                {googleBusy ? 'Opening Google…' : 'Continue with Google'}
+              </Text>
+            </Pressable>
+
+            <View style={styles.dividerRow}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.divider}>or continue with email</Text>
+              <View style={styles.dividerLine} />
+            </View>
+          </>
+        ) : null}
+
+        {step === 'email' ? (
+          <View style={styles.form}>
+            <Text style={styles.fieldLabel}>Email address</Text>
+            <TextInput
+              accessibilityLabel="Email address"
+              autoCapitalize="none"
+              autoComplete="email"
+              autoCorrect={false}
+              editable={!busy}
+              keyboardType="email-address"
+              onChangeText={setEmail}
+              onSubmitEditing={() => {
+                if (!busy) void handleSendCode();
+              }}
+              placeholder="you@example.com"
+              placeholderTextColor={colors.inkMuted}
+              style={styles.input}
+              returnKeyType="go"
+              textContentType="emailAddress"
+              value={email}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Email me a code"
+              disabled={busy}
+              onPress={() => void handleSendCode()}
+              style={({ pressed }) => [
+                styles.primaryButton,
+                pressed && styles.buttonPressed,
+                busy && styles.buttonBusy,
+              ]}
+            >
+              <Text style={styles.primaryButtonText}>{busy ? 'Sending…' : 'Email me a code'}</Text>
+            </Pressable>
+            <Text style={styles.muted}>A one-time code is all you need. No password required.</Text>
+          </View>
+        ) : (
+          <View style={styles.form}>
+            <Text style={styles.fieldLabel}>Verification code</Text>
+            <TextInput
+              accessibilityLabel="Email verification code"
+              autoComplete="sms-otp"
+              editable={!busy}
+              keyboardType="number-pad"
+              onChangeText={setCode}
+              placeholder="123456"
+              placeholderTextColor={colors.inkMuted}
+              style={[styles.input, styles.codeInput]}
+              onSubmitEditing={() => {
+                if (!busy) void handleVerifyCode();
+              }}
+              textContentType="oneTimeCode"
+              value={code}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Verify code and sign in"
+              disabled={busy}
+              onPress={() => void handleVerifyCode()}
+              style={({ pressed }) => [
+                styles.primaryButton,
+                pressed && styles.buttonPressed,
+                busy && styles.buttonBusy,
+              ]}
+            >
+              <Text style={styles.primaryButtonText}>
+                {busy ? 'Checking…' : 'Verify and sign in'}
+              </Text>
+            </Pressable>
+            <View style={styles.linkRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Resend code"
+                disabled={busy}
+                hitSlop={8}
+                onPress={() => void handleResendCode()}
+                style={styles.linkButton}
+              >
+                <Text style={styles.linkText}>Resend code</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Use a different email"
+                disabled={busy}
+                hitSlop={8}
+                onPress={() => void handleUseDifferentEmail()}
+                style={styles.linkButton}
+              >
+                <Text style={styles.linkText}>Use a different email</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
+        {errorMessage ? (
+          <Text accessibilityRole="alert" style={styles.errorText}>
+            {errorMessage}
+          </Text>
+        ) : null}
+      </View>
 
       <Pressable
         accessibilityRole="link"
@@ -352,7 +421,7 @@ export default function SignIn() {
         }
         style={styles.footerLink}
       >
-        <Text style={styles.footerText}>Learn more at {KAESU_WEBSITE_LABEL}</Text>
+        <Text style={styles.footerText}>About Kaesu</Text>
       </Pressable>
     </ScrollView>
   );
@@ -364,34 +433,146 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   content: {
-    padding: spacing.md,
-    gap: spacing.lg,
+    flexGrow: 1,
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    gap: spacing.md,
   },
-  header: {
+  brand: {
+    marginBottom: spacing.xs,
+  },
+  welcome: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  hero: {
+    backgroundColor: '#294431',
+    borderRadius: 28,
+    padding: spacing.lg,
+    gap: spacing.md,
+    overflow: 'hidden',
+  },
+  heroCircle: {
+    position: 'absolute',
+    width: 240,
+    height: 240,
+    borderRadius: 120,
+    borderColor: '#FFFFFF14',
+    borderWidth: 36,
+    top: -104,
+    right: -84,
+  },
+  heroTitle: {
+    color: colors.background,
+    fontSize: 34,
+    lineHeight: 40,
+    fontWeight: '700',
+    letterSpacing: -1.4,
+  },
+  heroDescription: {
+    color: colors.surface,
+    fontSize: fontSize.body,
+    lineHeight: 22,
+  },
+  preview: {
+    backgroundColor: colors.background,
+    borderRadius: radius.card,
+    padding: spacing.md,
+    marginTop: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  previewIcon: {
+    height: 40,
+    width: 40,
+    borderRadius: radius.pill,
+    backgroundColor: colors.butter,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewIconText: {
+    color: colors.tagInkOnButter,
+    fontWeight: '700',
+    fontSize: fontSize.heading,
+  },
+  previewCopy: {
+    flex: 1,
+    gap: spacing.xs,
+  },
+  previewTitle: {
+    color: colors.ink,
+    fontWeight: '700',
+    fontSize: fontSize.body,
+  },
+  previewDetail: {
+    color: colors.inkMuted,
+    fontSize: fontSize.caption,
+  },
+  previewAmount: {
+    alignItems: 'flex-end',
+    gap: spacing.xs,
+  },
+  verificationHeader: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    gap: spacing.sm,
+  },
+  verificationIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 24,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.sm,
+  },
+  verificationIconText: {
+    color: colors.owedToYou,
+    fontSize: fontSize.amount,
+    fontWeight: '700',
+  },
+  authPanel: {
+    gap: spacing.md,
+  },
+  formHeading: {
     gap: spacing.xs,
   },
   title: {
     color: colors.ink,
     fontSize: fontSize.title,
     fontWeight: '700',
+    letterSpacing: -0.7,
   },
   subtitle: {
     color: colors.inkMuted,
     fontSize: fontSize.body,
+    lineHeight: 22,
   },
   muted: {
     color: colors.inkMuted,
-    fontSize: fontSize.body,
+    fontSize: fontSize.caption,
+    lineHeight: 18,
+    textAlign: 'center',
   },
   googleButton: {
     alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm + 2,
     backgroundColor: colors.card,
     borderColor: colors.border,
     borderRadius: radius.card,
     borderWidth: 1,
     justifyContent: 'center',
-    minHeight: 48,
+    minHeight: 54,
     paddingHorizontal: spacing.md,
+  },
+  googleLogo: {
+    width: 20,
+    height: 20,
   },
   googleButtonText: {
     color: colors.ink,
@@ -401,10 +582,17 @@ const styles = StyleSheet.create({
   divider: {
     color: colors.inkMuted,
     fontSize: fontSize.caption,
-    fontWeight: '600',
-    letterSpacing: 1,
     textAlign: 'center',
-    textTransform: 'uppercase',
+  },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  dividerLine: {
+    height: 1,
+    backgroundColor: colors.border,
+    flex: 1,
   },
   form: {
     gap: spacing.sm,
@@ -421,16 +609,23 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     color: colors.ink,
     fontSize: fontSize.body,
-    minHeight: 48,
+    minHeight: 54,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
+  codeInput: {
+    fontSize: fontSize.title,
+    letterSpacing: 6,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+    minHeight: 64,
+  },
   primaryButton: {
     alignItems: 'center',
-    backgroundColor: colors.accent,
+    backgroundColor: '#294431',
     borderRadius: radius.card,
     justifyContent: 'center',
-    minHeight: 48,
+    minHeight: 54,
     paddingHorizontal: spacing.md,
   },
   primaryButtonText: {
@@ -446,7 +641,9 @@ const styles = StyleSheet.create({
   },
   linkRow: {
     flexDirection: 'row',
-    gap: spacing.lg,
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
   },
   linkButton: {
     justifyContent: 'center',
@@ -463,7 +660,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   footerText: {
-    color: colors.accent,
+    color: colors.inkMuted,
     fontSize: fontSize.caption,
     fontWeight: '600',
   },

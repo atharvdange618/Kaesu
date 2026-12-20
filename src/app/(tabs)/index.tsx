@@ -92,8 +92,8 @@ function HomeScreen() {
     setCreateFirstError(null);
     setCreatingFirst(true);
     try {
-      setNewLedgerName('');
       await data.createLedger(name);
+      setNewLedgerName('');
     } catch (error) {
       setCreateFirstError(ledgerErrorMessage(error));
     } finally {
@@ -153,15 +153,28 @@ function HomeScreen() {
     return (
       <ScrollView
         style={styles.screen}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, styles.onboardingContent]}
         keyboardShouldPersistTaps="handled"
       >
-        <KaesuBrand textStyle={styles.brand} />
-        <View style={styles.section}>
-          <Text style={styles.heading}>Create your first ledger</Text>
-          <Text style={styles.mutedText}>
-            One ledger per home or friend group. You can invite people after you create it.
+        <KaesuBrand />
+        <View style={styles.onboardingIntro}>
+          <View style={styles.onboardingHero}>
+            <View style={styles.onboardingMark}>
+              <Text style={styles.onboardingMarkText}>✓</Text>
+            </View>
+            <Text accessibilityRole="header" style={styles.onboardingTitle}>
+              Your account is ready.
+            </Text>
+            <Text style={styles.onboardingDescription}>
+              Every home or friend group gets its own space for expenses and balances.
+            </Text>
+          </View>
+        </View>
+        <View style={styles.onboardingForm}>
+          <Text accessibilityRole="header" style={styles.onboardingHeading}>
+            Create your first ledger
           </Text>
+          <Text style={styles.mutedText}>Give your group a name. You can invite people next.</Text>
           <Text style={styles.fieldLabel}>Ledger name</Text>
           <TextInput
             accessibilityLabel="Ledger name"
@@ -169,7 +182,11 @@ function HomeScreen() {
             onChangeText={setNewLedgerName}
             placeholder="Flat 402"
             placeholderTextColor={colors.inkMuted}
-            style={styles.input}
+            style={[styles.input, styles.onboardingControl]}
+            returnKeyType="go"
+            onSubmitEditing={() => {
+              if (!creatingFirst) void handleCreateFirstLedger();
+            }}
             value={newLedgerName}
           />
           {createFirstError ? (
@@ -184,6 +201,8 @@ function HomeScreen() {
             onPress={() => void handleCreateFirstLedger()}
             style={({ pressed }) => [
               styles.primaryButton,
+              styles.onboardingControl,
+              styles.onboardingPrimary,
               pressed && styles.pressed,
               creatingFirst && styles.busyButton,
             ]}
@@ -192,14 +211,20 @@ function HomeScreen() {
               {creatingFirst ? 'Creating…' : 'Create ledger'}
             </Text>
           </Pressable>
+          <View style={styles.onboardingDivider} />
+          <Text style={styles.mutedText}>Already invited to a ledger?</Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Join a ledger with a code"
-            hitSlop={8}
+            disabled={creatingFirst}
             onPress={() => router.push('/join')}
-            style={styles.linkButton}
+            style={({ pressed }) => [
+              styles.outlinedButton,
+              styles.onboardingControl,
+              pressed && styles.pressed,
+            ]}
           >
-            <Text style={styles.linkText}>Join a ledger with a code</Text>
+            <Text style={styles.outlinedButtonText}>Join with an invite code</Text>
           </Pressable>
         </View>
       </ScrollView>
@@ -611,6 +636,68 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
     padding: spacing.md,
     paddingBottom: spacing.lg,
+  },
+  onboardingContent: {
+    flexGrow: 1,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 480,
+    paddingHorizontal: spacing.lg,
+  },
+  onboardingIntro: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  onboardingHero: {
+    backgroundColor: '#294431',
+    borderRadius: 28,
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  onboardingMark: {
+    backgroundColor: colors.butter,
+    borderRadius: radius.card,
+    height: 48,
+    width: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  onboardingMarkText: {
+    color: colors.tagInkOnButter,
+    fontSize: fontSize.title,
+    fontWeight: '700',
+  },
+  onboardingTitle: {
+    color: colors.background,
+    fontSize: 34,
+    lineHeight: 40,
+    letterSpacing: -1.4,
+    fontWeight: '700',
+  },
+  onboardingDescription: {
+    color: colors.surface,
+    fontSize: fontSize.body,
+    lineHeight: 22,
+  },
+  onboardingForm: {
+    gap: spacing.md,
+  },
+  onboardingHeading: {
+    color: colors.ink,
+    fontSize: fontSize.title,
+    fontWeight: '700',
+    letterSpacing: -0.7,
+  },
+  onboardingControl: {
+    minHeight: 54,
+  },
+  onboardingPrimary: {
+    backgroundColor: '#294431',
+  },
+  onboardingDivider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginVertical: spacing.xs,
   },
   brand: {
     color: colors.ink,
