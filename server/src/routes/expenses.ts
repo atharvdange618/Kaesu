@@ -16,6 +16,7 @@ import {
 import { splitExpenseShares, validateExpenseShares } from '../../../shared/ledger.js';
 import { EXPENSE_CATEGORIES } from '../lib/categories.js';
 import { ApiError } from '../lib/errors.js';
+import { idempotentRoute } from '../lib/idempotency.js';
 import { newId } from '../lib/ids.js';
 import { amountPaiseSchema, dateStringSchema, userIdSchema } from '../lib/validate.js';
 import {
@@ -155,110 +156,117 @@ function getExpenseIdParam(req: Request): string {
 export function createExpenseRouter(db: Db): Router {
   const router = Router();
 
-  router.post('/:ledgerId/expenses', async (req, res) => {
-    const userId = getUserId(req);
-    const ledgerId = getLedgerIdParam(req);
-    requireActiveMember(db, ledgerId, userId);
-    const input = createExpenseSchema.parse(req.body);
-    const { participantIds, shares } = resolveShares(input);
-    assertActiveMembers(db, ledgerId, [input.paidById, ...participantIds]);
+  router.post(
+    '/:ledgerId/expenses',
+    idempotentRoute(db, (req) => {
+      const userId = getUserId(req);
+      const ledgerId = getLedgerIdParam(req);
+      requireActiveMember(db, ledgerId, userId);
+      const input = createExpenseSchema.parse(req.body);
+      const { participantIds, shares } = resolveShares(input);
+      assertActiveMembers(db, ledgerId, [input.paidById, ...participantIds]);
 
-    const expenseId = newId();
-    const now = new Date();
-    const participants = snapshotParticipants(participantIds, shares);
-    const recurringTemplateId = input.recurring ? newId() : null;
-    const snapshot = buildExpenseSnapshot({
-      id: expenseId,
-      ledgerId,
-      paidById: input.paidById,
-      paidByName: getUserName(db, input.paidById),
-      amountPaise: input.amountPaise,
-      category: input.category,
-      note: input.note,
-      happenedOn: input.happenedOn,
-      participants,
-    });
-    db.transaction((tx) => {
-      tx.insert(expenses)
-        .values({
-          id: expenseId,
-          ledgerId,
-          paidById: input.paidById,
-          amountPaise: input.amountPaise,
-          category: input.category,
-          note: input.note,
-          happenedOn: input.happenedOn,
-          createdById: userId,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .run();
-      participants.forEach((participant, position) => {
-        tx.insert(expenseParticipants)
-          .values({
-            expenseId,
-            userId: participant.userId,
-            position,
-            sharePaise: participant.sharePaise,
-          })
-          .run();
+      const expenseId = newId();
+      const now = new Date();
+      const participants = snapshotParticipants(participantIds, shares);
+      const recurringTemplateId = input.recurring ? newId() : null;
+      const snapshot = buildExpenseSnapshot({
+        id: expenseId,
+        ledgerId,
+        paidById: input.paidById,
+        paidByName: getUserName(db, input.paidById),
+        amountPaise: input.amountPaise,
+        category: input.category,
+        note: input.note,
+        happenedOn: input.happenedOn,
+        participants,
       });
-      tx.insert(activityLog)
-        .values(
-          activityRowValues({
-            ledgerId,
-            actorId: userId,
-            entityType: 'expense',
-            entityId: expenseId,
-            action: 'created',
-            snapshot,
-            changes: null,
-          }),
-        )
-        .run();
-      if (input.recurring && recurringTemplateId) {
-        tx.insert(templates)
+      db.transaction((tx) => {
+        tx.insert(expenses)
           .values({
-            id: recurringTemplateId,
+            id: expenseId,
             ledgerId,
-            mode: 'fixed',
-            dueDay: input.recurring.dueDay,
-            amountPaise: input.amountPaise,
-            splitMode: input.participants ? 'exact' : 'equal',
             paidById: input.paidById,
+            amountPaise: input.amountPaise,
             category: input.category,
             note: input.note,
+            happenedOn: input.happenedOn,
             createdById: userId,
             createdAt: now,
             updatedAt: now,
           })
           .run();
         participants.forEach((participant, position) => {
-          tx.insert(templateParticipants)
+          tx.insert(expenseParticipants)
             .values({
-              templateId: recurringTemplateId,
+              expenseId,
               userId: participant.userId,
               position,
               sharePaise: participant.sharePaise,
             })
             .run();
         });
-        // This month's bill is the expense just logged, so the auto-log
-        // scheduler must skip this month's due date (D-017).
-        tx.insert(templateRuns)
-          .values({
-            templateId: recurringTemplateId,
-            dueDate: `${input.happenedOn.slice(0, 7)}-${String(input.recurring.dueDay).padStart(2, '0')}`,
-            expenseId,
-            loggedAt: now,
-          })
+        tx.insert(activityLog)
+          .values(
+            activityRowValues({
+              ledgerId,
+              actorId: userId,
+              entityType: 'expense',
+              entityId: expenseId,
+              action: 'created',
+              snapshot,
+              changes: null,
+            }),
+          )
           .run();
-      }
-    });
+        if (input.recurring && recurringTemplateId) {
+          tx.insert(templates)
+            .values({
+              id: recurringTemplateId,
+              ledgerId,
+              mode: 'fixed',
+              dueDay: input.recurring.dueDay,
+              amountPaise: input.amountPaise,
+              splitMode: input.participants ? 'exact' : 'equal',
+              paidById: input.paidById,
+              category: input.category,
+              note: input.note,
+              createdById: userId,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .run();
+          participants.forEach((participant, position) => {
+            tx.insert(templateParticipants)
+              .values({
+                templateId: recurringTemplateId,
+                userId: participant.userId,
+                position,
+                sharePaise: participant.sharePaise,
+              })
+              .run();
+          });
+          // This month's bill is the expense just logged, so the auto-log
+          // scheduler must skip this month's due date (D-017).
+          tx.insert(templateRuns)
+            .values({
+              templateId: recurringTemplateId,
+              dueDate: `${input.happenedOn.slice(0, 7)}-${String(input.recurring.dueDay).padStart(2, '0')}`,
+              expenseId,
+              loggedAt: now,
+            })
+            .run();
+        }
+      });
 
-    dispatchNotification(notifyExpenseCreated(db, { actorId: userId, snapshot }));
-    res.status(201).json({ id: expenseId });
-  });
+      return {
+        status: 201,
+        body: { id: expenseId },
+        afterCommit: () =>
+          dispatchNotification(notifyExpenseCreated(db, { actorId: userId, snapshot })),
+      };
+    }),
+  );
 
   router.put('/:ledgerId/expenses/:expenseId', async (req, res) => {
     const userId = getUserId(req);
@@ -373,6 +381,73 @@ export function createExpenseRouter(db: Db): Router {
     dispatchNotification(notifyExpenseDeleted(db, { actorId: userId, snapshot }));
     res.json({ id: expenseId });
   });
+
+  router.post(
+    '/:ledgerId/expenses/:expenseId/restore',
+    idempotentRoute(db, (req) => {
+      const userId = getUserId(req);
+      const ledgerId = getLedgerIdParam(req);
+      requireActiveMember(db, ledgerId, userId);
+      const expenseId = getExpenseIdParam(req);
+
+      const [expense] = db
+        .select()
+        .from(expenses)
+        .where(and(eq(expenses.id, expenseId), eq(expenses.ledgerId, ledgerId)))
+        .limit(1)
+        .all();
+      if (!expense) {
+        throw ApiError.notFound('Expense not found');
+      }
+      if (expense.deletedAt === null) {
+        return { status: 200, body: { id: expenseId } };
+      }
+
+      const participants = db
+        .select({
+          userId: expenseParticipants.userId,
+          sharePaise: expenseParticipants.sharePaise,
+        })
+        .from(expenseParticipants)
+        .where(eq(expenseParticipants.expenseId, expenseId))
+        .orderBy(expenseParticipants.position)
+        .all();
+      const snapshot = buildExpenseSnapshot({
+        id: expense.id,
+        ledgerId: expense.ledgerId,
+        paidById: expense.paidById,
+        paidByName: getUserName(db, expense.paidById),
+        amountPaise: expense.amountPaise,
+        category: expense.category,
+        note: expense.note,
+        happenedOn: expense.happenedOn,
+        participants,
+      });
+
+      const now = new Date();
+      db.transaction((tx) => {
+        tx.update(expenses)
+          .set({ deletedAt: null, updatedAt: now })
+          .where(eq(expenses.id, expenseId))
+          .run();
+        tx.insert(activityLog)
+          .values(
+            activityRowValues({
+              ledgerId,
+              actorId: userId,
+              entityType: 'expense',
+              entityId: expenseId,
+              action: 'created',
+              snapshot,
+              changes: null,
+            }),
+          )
+          .run();
+      });
+
+      return { status: 200, body: { id: expenseId } };
+    }),
+  );
 
   router.get('/:ledgerId/expenses', async (req, res) => {
     const userId = getUserId(req);

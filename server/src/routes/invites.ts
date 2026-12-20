@@ -6,6 +6,7 @@ import { getUserId } from '../auth/auth.js';
 import type { Db } from '../db/client.js';
 import { invites, ledgers, memberships } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
+import { idempotentRoute } from '../lib/idempotency.js';
 import { getMembership } from '../services/ledger-access.js';
 
 const acceptSchema = z.object({
@@ -15,51 +16,54 @@ const acceptSchema = z.object({
 export function createInviteRouter(db: Db): Router {
   const router = Router();
 
-  router.post('/accept', async (req, res) => {
-    const userId = getUserId(req);
-    const { code } = acceptSchema.parse(req.body);
-    const now = new Date();
-    const [invite] = db
-      .select()
-      .from(invites)
-      .where(
-        and(
-          eq(invites.code, code),
-          isNull(invites.revokedAt),
-          or(isNull(invites.expiresAt), gt(invites.expiresAt, now)),
-        ),
-      )
-      .limit(1)
-      .all();
-    if (!invite) {
-      throw ApiError.notFound('Invite not found');
-    }
+  router.post(
+    '/accept',
+    idempotentRoute(db, (req) => {
+      const userId = getUserId(req);
+      const { code } = acceptSchema.parse(req.body);
+      const now = new Date();
+      const [invite] = db
+        .select()
+        .from(invites)
+        .where(
+          and(
+            eq(invites.code, code),
+            isNull(invites.revokedAt),
+            or(isNull(invites.expiresAt), gt(invites.expiresAt, now)),
+          ),
+        )
+        .limit(1)
+        .all();
+      if (!invite) {
+        throw ApiError.notFound('Invite not found');
+      }
 
-    const existing = getMembership(db, invite.ledgerId, userId);
-    if (existing?.status === 'active') {
-      throw ApiError.conflict('Already a member of this ledger');
-    }
+      const existing = getMembership(db, invite.ledgerId, userId);
+      if (existing?.status === 'active') {
+        throw ApiError.conflict('Already a member of this ledger');
+      }
 
-    if (existing) {
-      // Rejoining after leaving: reactivate the same membership row.
-      db.update(memberships)
-        .set({ status: 'active', leftAt: null })
-        .where(and(eq(memberships.ledgerId, invite.ledgerId), eq(memberships.userId, userId)))
-        .run();
-    } else {
-      db.insert(memberships)
-        .values({ ledgerId: invite.ledgerId, userId, status: 'active', joinedAt: now })
-        .run();
-    }
+      if (existing) {
+        // Rejoining after leaving: reactivate the same membership row.
+        db.update(memberships)
+          .set({ status: 'active', leftAt: null })
+          .where(and(eq(memberships.ledgerId, invite.ledgerId), eq(memberships.userId, userId)))
+          .run();
+      } else {
+        db.insert(memberships)
+          .values({ ledgerId: invite.ledgerId, userId, status: 'active', joinedAt: now })
+          .run();
+      }
 
-    const [ledger] = db
-      .select({ id: ledgers.id, name: ledgers.name })
-      .from(ledgers)
-      .where(eq(ledgers.id, invite.ledgerId))
-      .limit(1)
-      .all();
-    res.status(201).json({ ledger });
-  });
+      const [ledger] = db
+        .select({ id: ledgers.id, name: ledgers.name })
+        .from(ledgers)
+        .where(eq(ledgers.id, invite.ledgerId))
+        .limit(1)
+        .all();
+      return { status: 201, body: { ledger } };
+    }),
+  );
 
   return router;
 }

@@ -7,6 +7,7 @@ import { getUserId } from '../auth/auth.js';
 import type { Db } from '../db/client.js';
 import { activityLog, settlements, users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
+import { idempotentRoute } from '../lib/idempotency.js';
 import { newId } from '../lib/ids.js';
 import { amountPaiseSchema, dateStringSchema, userIdSchema } from '../lib/validate.js';
 import { activityRowValues, type SettlementSnapshot } from '../services/activity.js';
@@ -34,63 +35,70 @@ const createSettlementSchema = z
 export function createSettlementRouter(db: Db): Router {
   const router = Router();
 
-  router.post('/:ledgerId/settlements', async (req, res) => {
-    const userId = getUserId(req);
-    const ledgerId = getLedgerIdParam(req);
-    const input = createSettlementSchema.parse(req.body);
+  router.post(
+    '/:ledgerId/settlements',
+    idempotentRoute(db, (req) => {
+      const userId = getUserId(req);
+      const ledgerId = getLedgerIdParam(req);
+      const input = createSettlementSchema.parse(req.body);
 
-    // Any active member may record; a former member may only record their own payment.
-    const actor = requireLedgerMember(db, ledgerId, userId);
-    const actorIsParty = userId === input.fromUserId || userId === input.toUserId;
-    if (actor.status !== 'active' && !actorIsParty) {
-      throw new ApiError(403, 'Former members can only record their own settlements');
-    }
-    assertLedgerMembers(db, ledgerId, [input.fromUserId, input.toUserId]);
+      // Any active member may record; a former member may only record their own payment.
+      const actor = requireLedgerMember(db, ledgerId, userId);
+      const actorIsParty = userId === input.fromUserId || userId === input.toUserId;
+      if (actor.status !== 'active' && !actorIsParty) {
+        throw new ApiError(403, 'Former members can only record their own settlements');
+      }
+      assertLedgerMembers(db, ledgerId, [input.fromUserId, input.toUserId]);
 
-    const settlementId = newId();
-    const utr = input.utr ?? null;
-    const snapshot: SettlementSnapshot = {
-      id: settlementId,
-      ledgerId,
-      fromUserId: input.fromUserId,
-      toUserId: input.toUserId,
-      amountPaise: input.amountPaise,
-      paidOn: input.paidOn,
-      note: input.note,
-      utr,
-    };
-    db.transaction((tx) => {
-      tx.insert(settlements)
-        .values({
-          id: settlementId,
-          ledgerId,
-          fromUserId: input.fromUserId,
-          toUserId: input.toUserId,
-          amountPaise: input.amountPaise,
-          paidOn: input.paidOn,
-          note: input.note,
-          utr,
-          recordedById: userId,
-        })
-        .run();
-      tx.insert(activityLog)
-        .values(
-          activityRowValues({
+      const settlementId = newId();
+      const utr = input.utr ?? null;
+      const snapshot: SettlementSnapshot = {
+        id: settlementId,
+        ledgerId,
+        fromUserId: input.fromUserId,
+        toUserId: input.toUserId,
+        amountPaise: input.amountPaise,
+        paidOn: input.paidOn,
+        note: input.note,
+        utr,
+      };
+      db.transaction((tx) => {
+        tx.insert(settlements)
+          .values({
+            id: settlementId,
             ledgerId,
-            actorId: userId,
-            entityType: 'settlement',
-            entityId: settlementId,
-            action: 'created',
-            snapshot,
-            changes: null,
-          }),
-        )
-        .run();
-    });
+            fromUserId: input.fromUserId,
+            toUserId: input.toUserId,
+            amountPaise: input.amountPaise,
+            paidOn: input.paidOn,
+            note: input.note,
+            utr,
+            recordedById: userId,
+          })
+          .run();
+        tx.insert(activityLog)
+          .values(
+            activityRowValues({
+              ledgerId,
+              actorId: userId,
+              entityType: 'settlement',
+              entityId: settlementId,
+              action: 'created',
+              snapshot,
+              changes: null,
+            }),
+          )
+          .run();
+      });
 
-    dispatchNotification(notifySettlementCreated(db, { actorId: userId, snapshot }));
-    res.status(201).json({ id: settlementId });
-  });
+      return {
+        status: 201,
+        body: { id: settlementId },
+        afterCommit: () =>
+          dispatchNotification(notifySettlementCreated(db, { actorId: userId, snapshot })),
+      };
+    }),
+  );
 
   router.get('/:ledgerId/settlements', async (req, res) => {
     const userId = getUserId(req);

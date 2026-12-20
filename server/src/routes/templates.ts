@@ -8,6 +8,7 @@ import { templateParticipants, templates, users } from '../db/schema.js';
 import { splitExpenseShares, validateExpenseShares } from '../../../shared/ledger.js';
 import { EXPENSE_CATEGORIES } from '../lib/categories.js';
 import { ApiError } from '../lib/errors.js';
+import { idempotentRoute } from '../lib/idempotency.js';
 import { newId } from '../lib/ids.js';
 import { amountPaiseSchema, userIdSchema } from '../lib/validate.js';
 import {
@@ -213,47 +214,50 @@ export function createTemplateRouter(db: Db): Router {
     });
   });
 
-  router.post('/:ledgerId/templates', (req, res) => {
-    const userId = getUserId(req);
-    const ledgerId = getLedgerIdParam(req);
-    requireActiveMember(db, ledgerId, userId);
-    const input = templateBodySchema.parse(req.body);
-    const participants = resolveTemplateShares(input);
-    assertActiveMembers(db, ledgerId, [input.paidById, ...participants.map((p) => p.userId)]);
+  router.post(
+    '/:ledgerId/templates',
+    idempotentRoute(db, (req) => {
+      const userId = getUserId(req);
+      const ledgerId = getLedgerIdParam(req);
+      requireActiveMember(db, ledgerId, userId);
+      const input = templateBodySchema.parse(req.body);
+      const participants = resolveTemplateShares(input);
+      assertActiveMembers(db, ledgerId, [input.paidById, ...participants.map((p) => p.userId)]);
 
-    const templateId = newId();
-    const now = new Date();
-    db.transaction((tx) => {
-      tx.insert(templates)
-        .values({
-          id: templateId,
-          ledgerId,
-          mode: input.mode,
-          dueDay: input.dueDay,
-          amountPaise: input.amountPaise ?? null,
-          splitMode: input.splitMode,
-          paidById: input.paidById,
-          category: input.category,
-          note: input.note,
-          createdById: userId,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .run();
-      participants.forEach((participant, position) => {
-        tx.insert(templateParticipants)
+      const templateId = newId();
+      const now = new Date();
+      db.transaction((tx) => {
+        tx.insert(templates)
           .values({
-            templateId,
-            userId: participant.userId,
-            position,
-            sharePaise: participant.sharePaise,
+            id: templateId,
+            ledgerId,
+            mode: input.mode,
+            dueDay: input.dueDay,
+            amountPaise: input.amountPaise ?? null,
+            splitMode: input.splitMode,
+            paidById: input.paidById,
+            category: input.category,
+            note: input.note,
+            createdById: userId,
+            createdAt: now,
+            updatedAt: now,
           })
           .run();
+        participants.forEach((participant, position) => {
+          tx.insert(templateParticipants)
+            .values({
+              templateId,
+              userId: participant.userId,
+              position,
+              sharePaise: participant.sharePaise,
+            })
+            .run();
+        });
       });
-    });
 
-    res.status(201).json({ id: templateId });
-  });
+      return { status: 201, body: { id: templateId } };
+    }),
+  );
 
   router.put('/:ledgerId/templates/:templateId', (req, res) => {
     const userId = getUserId(req);

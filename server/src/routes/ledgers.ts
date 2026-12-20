@@ -6,6 +6,7 @@ import { getUserId } from '../auth/auth.js';
 import type { Db } from '../db/client.js';
 import { invites, ledgers, memberships, templates, users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
+import { idempotentRoute } from '../lib/idempotency.js';
 import { newId, newInviteCode } from '../lib/ids.js';
 import {
   getLedgerIdParam,
@@ -32,19 +33,22 @@ const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export function createLedgerRouter(db: Db): Router {
   const router = Router();
 
-  router.post('/', async (req, res) => {
-    const userId = getUserId(req);
-    const { name } = createLedgerSchema.parse(req.body);
-    const ledgerId = newId();
-    const now = new Date();
-    db.transaction((tx) => {
-      tx.insert(ledgers)
-        .values({ id: ledgerId, name, createdById: userId, createdAt: now, updatedAt: now })
-        .run();
-      tx.insert(memberships).values({ ledgerId, userId, status: 'active', joinedAt: now }).run();
-    });
-    res.status(201).json({ id: ledgerId, name, createdById: userId });
-  });
+  router.post(
+    '/',
+    idempotentRoute(db, (req) => {
+      const userId = getUserId(req);
+      const { name } = createLedgerSchema.parse(req.body);
+      const ledgerId = newId();
+      const now = new Date();
+      db.transaction((tx) => {
+        tx.insert(ledgers)
+          .values({ id: ledgerId, name, createdById: userId, createdAt: now, updatedAt: now })
+          .run();
+        tx.insert(memberships).values({ ledgerId, userId, status: 'active', joinedAt: now }).run();
+      });
+      return { status: 201, body: { id: ledgerId, name, createdById: userId } };
+    }),
+  );
 
   router.get('/', async (req, res) => {
     const userId = getUserId(req);

@@ -41,12 +41,14 @@ async function request(
   path: string,
   token: string | null,
   body?: unknown,
+  extraHeaders?: Record<string, string>,
 ): Promise<{ status: number; json: unknown }> {
   const response = await fetch(`${baseUrl}${path}`, {
     method,
     headers: {
       'content-type': 'application/json',
       ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...extraHeaders,
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -780,6 +782,193 @@ describe('kaesu server api', () => {
     expect(
       (await request('DELETE', `/ledgers/${ledgerId}/expenses/${expenseId}`, 'tok-user1')).status,
     ).toBe(404);
+  });
+
+  it('replays the first response for a repeated idempotency key', async () => {
+    const headers = { 'Idempotency-Key': 'test-key-expense-1' };
+    const body = {
+      paidById: 'user1',
+      participantIds: ['user1', 'user2'],
+      amountPaise: 12345,
+      category: 'groceries',
+      note: 'idempotent note',
+      happenedOn: '2026-12-12',
+    };
+
+    const [first, second] = await Promise.all([
+      request('POST', `/ledgers/${ledgerId}/expenses`, 'tok-user1', body, headers),
+      request('POST', `/ledgers/${ledgerId}/expenses`, 'tok-user1', body, headers),
+    ]);
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    expect((second.json as { id: string }).id).toBe((first.json as { id: string }).id);
+
+    const listed = await request('GET', `/ledgers/${ledgerId}/expenses`, 'tok-user1');
+    const matching = (listed.json as { expenses: Array<{ note: string }> }).expenses.filter(
+      (expense) => expense.note === 'idempotent note',
+    );
+    expect(matching).toHaveLength(1);
+
+    const conflict = await request(
+      'POST',
+      `/ledgers/${ledgerId}/settlements`,
+      'tok-user1',
+      {
+        fromUserId: 'user1',
+        toUserId: 'user2',
+        amountPaise: 100,
+        paidOn: '2026-12-12',
+        note: 'wrong path',
+      },
+      headers,
+    );
+    expect(conflict.status).toBe(409);
+
+    const changed = await request(
+      'POST',
+      `/ledgers/${ledgerId}/expenses`,
+      'tok-user1',
+      {
+        ...body,
+        amountPaise: 23456,
+      },
+      headers,
+    );
+    expect(changed.status).toBe(409);
+  });
+
+  it('rejects legacy replay records with unknown request bodies without creating another expense', async () => {
+    const path = `/ledgers/${ledgerId}/expenses`;
+    const body = {
+      paidById: 'user1',
+      participantIds: ['user1', 'user2'],
+      amountPaise: 1000,
+      category: 'groceries',
+      note: 'legacy replay test',
+      happenedOn: '2026-12-12',
+    };
+    const headers = { 'Idempotency-Key': 'legacy-key' };
+    expect((await request('POST', path, 'tok-user1', body, headers)).status).toBe(201);
+    opened.sqlite
+      .prepare('UPDATE idempotency_keys SET request_hash = NULL WHERE user_id = ? AND key = ?')
+      .run('user1', 'legacy-key');
+    expect((await request('POST', path, 'tok-user1', body, headers)).status).toBe(409);
+    const listed = await request('GET', path, 'tok-user1');
+    expect(
+      (listed.json as { expenses: Array<{ note: string }> }).expenses.filter(
+        (entry) => entry.note === body.note,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('rolls back an expense when writing the idempotency record fails', async () => {
+    const path = `/ledgers/${ledgerId}/expenses`;
+    const body = {
+      paidById: 'user1',
+      participantIds: ['user1', 'user2'],
+      amountPaise: 1000,
+      category: 'groceries',
+      note: 'atomic idempotency test',
+      happenedOn: '2026-12-12',
+    };
+    const headers = { 'Idempotency-Key': 'atomic-key' };
+    opened.sqlite.exec(
+      "CREATE TRIGGER fail_key BEFORE INSERT ON idempotency_keys BEGIN SELECT RAISE(ABORT, 'forced failure'); END",
+    );
+    try {
+      expect((await request('POST', path, 'tok-user1', body, headers)).status).toBe(500);
+    } finally {
+      opened.sqlite.exec('DROP TRIGGER fail_key');
+    }
+    const before = await request('GET', path, 'tok-user1');
+    expect(
+      (before.json as { expenses: Array<{ note: string }> }).expenses.filter(
+        (entry) => entry.note === body.note,
+      ),
+    ).toHaveLength(0);
+    expect((await request('POST', path, 'tok-user1', body, headers)).status).toBe(201);
+    const after = await request('GET', path, 'tok-user1');
+    expect(
+      (after.json as { expenses: Array<{ note: string }> }).expenses.filter(
+        (entry) => entry.note === body.note,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('restores a deleted expense and ignores restore on a live one', async () => {
+    const created = await request('POST', `/ledgers/${ledgerId}/expenses`, 'tok-user1', {
+      paidById: 'user1',
+      participantIds: ['user1', 'user2'],
+      amountPaise: 20000,
+      category: 'groceries',
+      note: 'restore me',
+      happenedOn: '2026-12-12',
+    });
+    expect(created.status).toBe(201);
+    const expenseId = (created.json as { id: string }).id;
+
+    const listIds = async (): Promise<string[]> => {
+      const listed = await request('GET', `/ledgers/${ledgerId}/expenses`, 'tok-user1');
+      return (listed.json as { expenses: Array<{ id: string }> }).expenses.map(
+        (expense) => expense.id,
+      );
+    };
+    const activityForExpense = async (): Promise<Array<{ action: string }>> => {
+      const res = await request('GET', `/ledgers/${ledgerId}/activity`, 'tok-user1');
+      return (
+        res.json as { activity: Array<{ entityId: string; action: string }> }
+      ).activity.filter((entry) => entry.entityId === expenseId);
+    };
+
+    const liveRestore = await request(
+      'POST',
+      `/ledgers/${ledgerId}/expenses/${expenseId}/restore`,
+      'tok-user1',
+    );
+    expect(liveRestore.status).toBe(200);
+    expect((await activityForExpense()).filter((entry) => entry.action === 'created')).toHaveLength(
+      1,
+    );
+
+    expect(
+      (await request('DELETE', `/ledgers/${ledgerId}/expenses/${expenseId}`, 'tok-user1')).status,
+    ).toBe(200);
+    expect(await listIds()).not.toContain(expenseId);
+
+    const restored = await request(
+      'POST',
+      `/ledgers/${ledgerId}/expenses/${expenseId}/restore`,
+      'tok-user1',
+    );
+    expect(restored.status).toBe(200);
+    expect((restored.json as { id: string }).id).toBe(expenseId);
+    expect((await listIds()).filter((id) => id === expenseId)).toHaveLength(1);
+    expect((await activityForExpense()).map((entry) => entry.action).sort()).toEqual([
+      'created',
+      'created',
+      'deleted',
+    ]);
+
+    expect(
+      (await request('POST', `/ledgers/${ledgerId}/expenses/${expenseId}/restore`, 'tok-user1'))
+        .status,
+    ).toBe(200);
+
+    // A subsequent deletion needs its own restore key. Replays within each action are safe.
+    for (const key of ['restore-action-one', 'restore-action-two']) {
+      const path = `/ledgers/${ledgerId}/expenses/${expenseId}`;
+      expect((await request('DELETE', path, 'tok-user1')).status).toBe(200);
+      const headers = { 'Idempotency-Key': key };
+      for (let attempt = 0; attempt < 2; attempt++) {
+        expect(
+          (await request('POST', `${path}/restore`, 'tok-user1', undefined, headers)).status,
+        ).toBe(200);
+        expect(await listIds()).toContain(expenseId);
+      }
+    }
+    expect((await activityForExpense()).filter((entry) => entry.action === 'created')).toHaveLength(
+      4,
+    );
   });
 
   it('keeps a former participant on an expense editable by active members only', async () => {

@@ -43,6 +43,20 @@
       "when": 1797503901061,
       "tag": "0005_push_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797778343057,
+      "tag": "0006_glorious_salo",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797782144674,
+      "tag": "0007_idempotency_request_hash",
+      "breakpoints": true
     }
   ]
 }

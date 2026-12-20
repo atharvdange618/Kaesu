@@ -28,17 +28,17 @@ export function createApp(deps: AppDeps): Express {
     res.json({ status: 'ok' });
   });
 
-  const auth = requireAuth(deps.verifyToken);
+  const guards = [requireAuth(deps.verifyToken)];
 
-  app.use('/auth', auth, createAuthRouter(deps.db, deps.fetchClerkUser));
-  app.use('/ledgers', auth, createLedgerRouter(deps.db));
-  app.use('/invites', auth, createInviteRouter(deps.db));
-  app.use('/ledgers', auth, createExpenseRouter(deps.db));
-  app.use('/ledgers', auth, createSettlementRouter(deps.db));
-  app.use('/ledgers', auth, createBalanceRouter(deps.db));
-  app.use('/ledgers', auth, createActivityRouter(deps.db));
-  app.use('/ledgers', auth, createTemplateRouter(deps.db));
-  app.use('/push-tokens', auth, createPushRouter(deps.db));
+  app.use('/auth', ...guards, createAuthRouter(deps.db, deps.fetchClerkUser));
+  app.use('/ledgers', ...guards, createLedgerRouter(deps.db));
+  app.use('/invites', ...guards, createInviteRouter(deps.db));
+  app.use('/ledgers', ...guards, createExpenseRouter(deps.db));
+  app.use('/ledgers', ...guards, createSettlementRouter(deps.db));
+  app.use('/ledgers', ...guards, createBalanceRouter(deps.db));
+  app.use('/ledgers', ...guards, createActivityRouter(deps.db));
+  app.use('/ledgers', ...guards, createTemplateRouter(deps.db));
+  app.use('/push-tokens', ...guards, createPushRouter(deps.db));
 
   app.use((_req, _res, next) => {
     next(ApiError.notFound());

@@ -319,3 +319,29 @@ export const pushTokens = sqliteTable(
   },
   (table) => [index('push_tokens_user_idx').on(table.userId)],
 );
+
+/**
+ * One stored response per client-supplied Idempotency-Key. A retry after a
+ * lost response replays the first result instead of recording a second
+ * expense or settlement. Scoped by user and key; the method and path are
+ * stored with the request hash so reusing a key for a different request is a conflict.
+ */
+export const idempotencyKeys = sqliteTable(
+  'idempotency_keys',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    method: text('method').notNull(),
+    path: text('path').notNull(),
+    requestHash: text('request_hash'),
+    status: integer('status').notNull(),
+    responseJson: text('response_json').notNull(),
+    createdAt: timestampMs('created_at'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.key] }),
+    index('idempotency_keys_created_idx').on(table.createdAt),
+  ],
+);
