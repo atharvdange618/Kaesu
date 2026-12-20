@@ -14,6 +14,10 @@ Website: **[kaesu.atharvdange.com](https://kaesu.atharvdange.com)**
 
 **[Download the APK](https://github.com/atharvdange618/kaesu/releases)** from the Releases page. Version 1.0.0 runs on Android 7.0 and newer. A Play Store release is planned.
 
+<p align="center">
+  <img src="sign-in-screen.png" alt="Kaesu Android sign-in screen with an example grocery split and Google and email sign-in options" width="300" />
+</p>
+
 ## Source and license
 
 The source is public so you can read what Kaesu does with your data before you trust it with a rent split. Kaesu is **source available**, not open source: you may audit it and build a copy for yourself, but you may not redistribute it, publish a fork, or use it commercially. Read the [Kaesu Source Available License](LICENSE). Official builds come only from this repository's Releases page and from Google Play.
