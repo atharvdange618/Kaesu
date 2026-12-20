@@ -218,7 +218,7 @@ export interface KaesuApi {
   syncUser(): Promise<SyncedUser>;
   setMyUpiId(upiId: string): Promise<SyncedUser>;
   listLedgers(): Promise<LedgerSummary[]>;
-  createLedger(name: string): Promise<LedgerDetail>;
+  createLedger(name: string, idempotencyKey?: string): Promise<LedgerDetail>;
   getLedger(ledgerId: string): Promise<{ ledger: LedgerDetail; members: LedgerMember[] }>;
   markMemberFormer(ledgerId: string, memberId: string): Promise<{ userId: string }>;
   getBalances(ledgerId: string): Promise<LedgerBalances>;
@@ -226,19 +226,36 @@ export interface KaesuApi {
   createInvite(ledgerId: string): Promise<CreatedInvite>;
   listInvites(ledgerId: string): Promise<LedgerInvite[]>;
   revokeInvite(ledgerId: string, inviteId: string): Promise<{ id: string }>;
-  acceptInvite(code: string): Promise<JoinedLedger>;
-  createExpense(ledgerId: string, input: CreateExpenseInput): Promise<{ id: string }>;
+  acceptInvite(code: string, idempotencyKey?: string): Promise<JoinedLedger>;
+  createExpense(
+    ledgerId: string,
+    input: CreateExpenseInput,
+    idempotencyKey?: string,
+  ): Promise<{ id: string }>;
   updateExpense(
     ledgerId: string,
     expenseId: string,
     input: CreateExpenseInput,
   ): Promise<{ id: string }>;
   deleteExpense(ledgerId: string, expenseId: string): Promise<{ id: string }>;
-  createSettlement(ledgerId: string, input: CreateSettlementInput): Promise<{ id: string }>;
+  restoreExpense(
+    ledgerId: string,
+    expenseId: string,
+    idempotencyKey?: string,
+  ): Promise<{ id: string }>;
+  createSettlement(
+    ledgerId: string,
+    input: CreateSettlementInput,
+    idempotencyKey?: string,
+  ): Promise<{ id: string }>;
   getSettlements(ledgerId: string): Promise<Settlement[]>;
   getActivity(ledgerId: string): Promise<ActivityEntry[]>;
   listTemplates(ledgerId: string): Promise<RecurringTemplate[]>;
-  createTemplate(ledgerId: string, input: TemplateInput): Promise<{ id: string }>;
+  createTemplate(
+    ledgerId: string,
+    input: TemplateInput,
+    idempotencyKey?: string,
+  ): Promise<{ id: string }>;
   updateTemplate(
     ledgerId: string,
     templateId: string,
@@ -267,6 +284,23 @@ export interface ApiClientDeps {
   getToken: () => Promise<string | null>;
   fetchFn?: FetchFn;
   timeoutMs?: number;
+  /** Backoff waits between retryable attempts. Defaults to 400ms then 1200ms. */
+  retryDelaysMs?: readonly number[];
+}
+
+/** One key per user action, reused on every retry of that action. */
+export function newIdempotencyKey(): string {
+  const cryptoObject = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (cryptoObject?.randomUUID) {
+    return cryptoObject.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random()
+    .toString(36)
+    .slice(2)}`;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /**
@@ -580,50 +614,78 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
   const fetchFn: FetchFn = deps.fetchFn ?? ((input, init) => fetch(input, init));
   const baseUrl = deps.baseUrl.replace(/\/+$/, '');
 
-  async function request(path: string, init?: RequestInit): Promise<unknown> {
-    const token = await deps.getToken();
-    const headers: Record<string, string> = { 'content-type': 'application/json' };
-    if (token) {
-      headers.authorization = `Bearer ${token}`;
+  async function request(
+    path: string,
+    init?: RequestInit,
+    opts?: { idempotencyKey?: string },
+  ): Promise<unknown> {
+    const method = (init?.method ?? 'GET').toUpperCase();
+    const idempotencyKey = opts?.idempotencyKey;
+    if (idempotencyKey !== undefined && (!idempotencyKey.trim() || idempotencyKey.length > 128)) {
+      throw new ApiClientError(400, 'Invalid Idempotency-Key.');
     }
+    const retryable = method === 'GET' || idempotencyKey !== undefined;
+    const retryDelays = deps.retryDelaysMs ?? [400, 1_200];
+    const maxAttempts = retryable ? retryDelays.length + 1 : 1;
 
-    const timeoutMs = deps.timeoutMs ?? 15_000;
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      controller.abort();
-    }, timeoutMs);
-
-    let response: Response;
-    try {
-      response = await fetchFn(`${baseUrl}${path}`, {
-        ...init,
-        headers,
-        signal: controller.signal,
-      });
-    } catch {
-      if (controller.signal.aborted) {
-        throw new ApiClientError(0, 'The server took too long to reply. Try again.');
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const token = await deps.getToken();
+      const headers: Record<string, string> = { 'content-type': 'application/json' };
+      if (token) {
+        headers.authorization = `Bearer ${token}`;
       }
-      throw new ApiClientError(
-        0,
-        'Could not reach the server. Check that the API is running and try again.',
-      );
-    } finally {
-      clearTimeout(timer);
-    }
+      if (idempotencyKey) {
+        headers['idempotency-key'] = idempotencyKey;
+      }
 
-    const body: unknown = await response.json().catch(() => null);
-    if (!response.ok) {
-      const message =
-        isRecord(body) && typeof body.error === 'string'
-          ? body.error
-          : fallbackMessage(response.status);
-      throw new ApiClientError(response.status, message);
+      const timeoutMs = deps.timeoutMs ?? 15_000;
+      const controller = new AbortController();
+      const timer = setTimeout(() => {
+        controller.abort();
+      }, timeoutMs);
+
+      let response: Response;
+      try {
+        response = await fetchFn(`${baseUrl}${path}`, {
+          ...init,
+          headers,
+          signal: controller.signal,
+        });
+      } catch {
+        clearTimeout(timer);
+        const error = controller.signal.aborted
+          ? new ApiClientError(0, 'The server took too long to reply. Try again.')
+          : new ApiClientError(
+              0,
+              'Could not reach the server. Check that the API is running and try again.',
+            );
+        if (attempt < maxAttempts - 1) {
+          await sleep(retryDelays[attempt] ?? 0);
+          continue;
+        }
+        throw error;
+      }
+      clearTimeout(timer);
+
+      const body: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const message =
+          isRecord(body) && typeof body.error === 'string'
+            ? body.error
+            : fallbackMessage(response.status);
+        const error = new ApiClientError(response.status, message);
+        if (response.status >= 500 && attempt < maxAttempts - 1) {
+          await sleep(retryDelays[attempt] ?? 0);
+          continue;
+        }
+        throw error;
+      }
+      if (!isRecord(body)) {
+        throw malformed(response.status);
+      }
+      return body;
     }
-    if (!isRecord(body)) {
-      throw malformed(response.status);
-    }
-    return body;
+    throw malformed(0);
   }
 
   return {
@@ -651,11 +713,15 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
       }));
     },
 
-    async createLedger(name: string): Promise<LedgerDetail> {
-      const body = await request('/ledgers', {
-        method: 'POST',
-        body: JSON.stringify({ name }),
-      });
+    async createLedger(name: string, idempotencyKey?: string): Promise<LedgerDetail> {
+      const body = await request(
+        '/ledgers',
+        {
+          method: 'POST',
+          body: JSON.stringify({ name }),
+        },
+        { idempotencyKey },
+      );
       const record = body as Record<string, unknown>;
       return {
         id: stringField(record, 'id', 201),
@@ -748,11 +814,15 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
       return { id: stringField(record, 'id', 200) };
     },
 
-    async acceptInvite(code: string): Promise<JoinedLedger> {
-      const body = await request('/invites/accept', {
-        method: 'POST',
-        body: JSON.stringify({ code }),
-      });
+    async acceptInvite(code: string, idempotencyKey?: string): Promise<JoinedLedger> {
+      const body = await request(
+        '/invites/accept',
+        {
+          method: 'POST',
+          body: JSON.stringify({ code }),
+        },
+        { idempotencyKey },
+      );
       const record = body as Record<string, unknown>;
       const ledger = recordField(record, 'ledger', 201);
       return {
@@ -761,11 +831,19 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
       };
     },
 
-    async createExpense(ledgerId: string, input: CreateExpenseInput): Promise<{ id: string }> {
-      const body = await request(`/ledgers/${encodeURIComponent(ledgerId)}/expenses`, {
-        method: 'POST',
-        body: JSON.stringify(expensePayload(input)),
-      });
+    async createExpense(
+      ledgerId: string,
+      input: CreateExpenseInput,
+      idempotencyKey?: string,
+    ): Promise<{ id: string }> {
+      const body = await request(
+        `/ledgers/${encodeURIComponent(ledgerId)}/expenses`,
+        {
+          method: 'POST',
+          body: JSON.stringify(expensePayload(input)),
+        },
+        { idempotencyKey },
+      );
       const record = body as Record<string, unknown>;
       return { id: stringField(record, 'id', 201) };
     },
@@ -791,14 +869,30 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
       return { id: stringField(record, 'id', 200) };
     },
 
+    async restoreExpense(
+      ledgerId: string,
+      expenseId: string,
+      idempotencyKey = newIdempotencyKey(),
+    ): Promise<{ id: string }> {
+      const path = `/ledgers/${encodeURIComponent(ledgerId)}/expenses/${encodeURIComponent(expenseId)}/restore`;
+      const body = await request(path, { method: 'POST' }, { idempotencyKey });
+      const record = body as Record<string, unknown>;
+      return { id: stringField(record, 'id', 200) };
+    },
+
     async createSettlement(
       ledgerId: string,
       input: CreateSettlementInput,
+      idempotencyKey?: string,
     ): Promise<{ id: string }> {
-      const body = await request(`/ledgers/${encodeURIComponent(ledgerId)}/settlements`, {
-        method: 'POST',
-        body: JSON.stringify(input),
-      });
+      const body = await request(
+        `/ledgers/${encodeURIComponent(ledgerId)}/settlements`,
+        {
+          method: 'POST',
+          body: JSON.stringify(input),
+        },
+        { idempotencyKey },
+      );
       const record = body as Record<string, unknown>;
       return { id: stringField(record, 'id', 201) };
     },
@@ -858,11 +952,19 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
       );
     },
 
-    async createTemplate(ledgerId: string, input: TemplateInput): Promise<{ id: string }> {
-      const body = await request(`/ledgers/${encodeURIComponent(ledgerId)}/templates`, {
-        method: 'POST',
-        body: JSON.stringify(input),
-      });
+    async createTemplate(
+      ledgerId: string,
+      input: TemplateInput,
+      idempotencyKey?: string,
+    ): Promise<{ id: string }> {
+      const body = await request(
+        `/ledgers/${encodeURIComponent(ledgerId)}/templates`,
+        {
+          method: 'POST',
+          body: JSON.stringify(input),
+        },
+        { idempotencyKey },
+      );
       const record = body as Record<string, unknown>;
       return { id: stringField(record, 'id', 201) };
     },

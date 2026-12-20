@@ -33,6 +33,7 @@ function makeClient(handler: (call: CapturedCall) => Promise<Response>) {
     baseUrl: 'http://api.test/',
     getToken: () => Promise.resolve('tok-123'),
     fetchFn,
+    retryDelaysMs: [0, 0],
   });
   return { client, calls };
 }
@@ -169,6 +170,7 @@ describe('api client', () => {
       baseUrl: 'http://api.test',
       getToken: () => Promise.resolve('tok-123'),
       timeoutMs: 10,
+      retryDelaysMs: [],
       fetchFn: (_input, init) =>
         new Promise<Response>((_resolve, reject) => {
           init?.signal?.addEventListener('abort', () => {
@@ -180,6 +182,88 @@ describe('api client', () => {
     await expect(client.listLedgers()).rejects.toEqual(
       new ApiClientError(0, 'The server took too long to reply. Try again.'),
     );
+  });
+
+  it('retries a failed GET and returns the later success', async () => {
+    let attempts = 0;
+    const { client, calls } = makeClient(() => {
+      attempts += 1;
+      return Promise.resolve(
+        attempts === 1 ? jsonResponse(500, { error: 'boom' }) : jsonResponse(200, { ledgers: [] }),
+      );
+    });
+
+    await expect(client.listLedgers()).resolves.toEqual([]);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('does not retry a POST without an idempotency key', async () => {
+    const { client, calls } = makeClient(() =>
+      Promise.resolve(jsonResponse(500, { error: 'boom' })),
+    );
+
+    await expect(client.syncUser()).rejects.toEqual(new ApiClientError(500, 'boom'));
+    expect(calls).toHaveLength(1);
+  });
+
+  it('rejects invalid keys without sending an unprotected create request', async () => {
+    const { client, calls } = makeClient(() =>
+      Promise.resolve(jsonResponse(500, { error: 'boom' })),
+    );
+    for (const key of ['', '   ', 'x'.repeat(129)]) {
+      await expect(client.createLedger('House', key)).rejects.toEqual(
+        new ApiClientError(400, 'Invalid Idempotency-Key.'),
+      );
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it('reuses the idempotency key across retries of a create', async () => {
+    let attempts = 0;
+    const { client, calls } = makeClient(() => {
+      attempts += 1;
+      return Promise.resolve(
+        attempts === 1 ? jsonResponse(500, { error: 'boom' }) : jsonResponse(201, { id: 'e1' }),
+      );
+    });
+
+    const created = await client.createExpense(
+      'l1',
+      {
+        paidById: 'u1',
+        participantIds: ['u1'],
+        amountPaise: 1000,
+        category: 'other',
+        note: '',
+        happenedOn: '2026-12-20',
+      },
+      'key-123',
+    );
+    expect(created).toEqual({ id: 'e1' });
+    expect(calls).toHaveLength(2);
+    for (const call of calls) {
+      const headers = call.init?.headers as Record<string, string>;
+      expect(headers['idempotency-key']).toBe('key-123');
+    }
+  });
+
+  it('uses a different key for each restore action and honors a retry key', async () => {
+    const { client, calls } = makeClient(() => Promise.resolve(jsonResponse(200, { id: 'e9' })));
+
+    await expect(client.restoreExpense('l1', 'e9')).resolves.toEqual({ id: 'e9' });
+    expect(calls[0]?.url).toBe('http://api.test/ledgers/l1/expenses/e9/restore');
+    expect(calls[0]?.init?.method).toBe('POST');
+    const headers = calls[0]?.init?.headers as Record<string, string>;
+    expect(headers['idempotency-key']).toBeTruthy();
+    await client.restoreExpense('l1', 'e9');
+    const second = calls[1]?.init?.headers as Record<string, string>;
+    expect(second['idempotency-key']).not.toBe(headers['idempotency-key']);
+    await client.restoreExpense('l1', 'e9', 'restore-action');
+    await client.restoreExpense('l1', 'e9', 'restore-action');
+    for (const call of calls.slice(2)) {
+      const requestHeaders = call.init?.headers as Record<string, string> | undefined;
+      expect(requestHeaders?.['idempotency-key']).toBe('restore-action');
+    }
   });
 
   it('creates an invite and returns the join link', async () => {
