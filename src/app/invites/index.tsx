@@ -183,6 +183,7 @@ function InvitesScreen({
     return (
       <LoadingScreen
         title="Preparing your invites"
+        variant="skeleton"
         description="Checking the active links for this ledger."
         tip="Invite links expire after seven days and can be revoked."
       />

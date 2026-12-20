@@ -1,6 +1,6 @@
 import { useAuth, useUser } from '@clerk/expo';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Avatar } from '@/components/Avatar';
@@ -64,16 +64,23 @@ function MembersScreen({
   const data = useLedgerData();
   const currentUserId = user?.id ?? '';
 
-  const [members, setMembers] = useState<LedgerMember[]>([]);
-  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const seededMembers =
+    data.state.kind === 'ready' && data.state.data.ledger.id === ledgerId
+      ? data.state.data.members
+      : null;
+
+  const [members, setMembers] = useState<LedgerMember[]>(() => seededMembers ?? []);
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>(() =>
+    seededMembers ? 'ready' : 'loading',
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [actionError, setActionError] = useState<string | null>(null);
   const [target, setTarget] = useState<LedgerMember | null>(null);
-  const [acting, setActing] = useState(false);
+  const seededSnapshotRef = useRef<LedgerMember[] | null>(seededMembers);
 
   useEffect(() => {
-    if (!ledgerId) {
+    if (!ledgerId || seededSnapshotRef.current) {
       return;
     }
     let cancelled = false;
@@ -119,24 +126,26 @@ function MembersScreen({
     if (!target) {
       return;
     }
-    setActing(true);
+    const member = target;
+    setMembers((current) =>
+      current.map((entry) =>
+        entry.userId === member.userId ? { ...entry, status: 'former' as const } : entry,
+      ),
+    );
+    setTarget(null);
     try {
       const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
-      await client.markMemberFormer(ledgerId, target.userId);
-      setMembers((current) =>
-        current.map((member) =>
-          member.userId === target.userId ? { ...member, status: 'former' as const } : member,
-        ),
-      );
-      setTarget(null);
+      await client.markMemberFormer(ledgerId, member.userId);
       // Statuses feed default splits and balances on the home screen.
-      data.refresh();
+      data.forceRefresh();
     } catch (error) {
       console.error('Marking a member former failed', error);
+      setMembers((current) =>
+        current.map((entry) =>
+          entry.userId === member.userId ? { ...entry, status: 'active' as const } : entry,
+        ),
+      );
       setActionError(ledgerErrorMessage(error));
-      setTarget(null);
-    } finally {
-      setActing(false);
     }
   };
 
@@ -165,6 +174,7 @@ function MembersScreen({
     return (
       <LoadingScreen
         title="Loading members"
+        variant="skeleton"
         description="Fetching everyone in this ledger."
         tip="Former members keep their balances and history."
       />
@@ -182,8 +192,14 @@ function MembersScreen({
           accessibilityRole="button"
           accessibilityLabel="Retry loading members"
           onPress={() => {
-            setLoadState('loading');
-            setAttempt((value) => value + 1);
+            const snapshot = seededSnapshotRef.current;
+            if (snapshot) {
+              setMembers(snapshot);
+              setLoadState('ready');
+            } else {
+              setLoadState('loading');
+              setAttempt((value) => value + 1);
+            }
           }}
           style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
         >
@@ -286,9 +302,7 @@ function MembersScreen({
       </ScrollView>
 
       <ConfirmDialog
-        busyLabel="Updating…"
         cancelLabel="Cancel"
-        confirmBusy={acting}
         confirmLabel={target?.userId === currentUserId ? 'Leave ledger' : 'Mark as former'}
         destructive
         message={

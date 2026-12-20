@@ -1,15 +1,23 @@
-import { useAuth, useUser } from '@clerk/expo';
+import { useAuth } from '@clerk/expo';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ConfirmDialog } from '@/components/ConfirmDialog';
+import * as SecureStore from 'expo-secure-store';
 import { KaesuBrand } from '@/components/KaesuBrand';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
-import { ApiClientError, createApiClient, resolveApiBaseUrl, type LedgerMember } from '@/lib/api';
+import {
+  ApiClientError,
+  createApiClient,
+  newIdempotencyKey,
+  resolveApiBaseUrl,
+  type LedgerMember,
+} from '@/lib/api';
 import { EXPENSE_CATEGORY_KEYS, labelOfCategory, type ExpenseCategoryKey } from '@/lib/categories';
+import { draftStorageKey } from '@/lib/drafts';
 import {
   formatDateLabel,
   formatPaise,
@@ -17,6 +25,7 @@ import {
   parseAmountToPaise,
   toDateString,
 } from '@/lib/format';
+import { useLedgerData, type LedgerReadyData } from '@/lib/ledger-data';
 import { splitExpenseShares } from '@/lib/ledger';
 import { goHome } from '@/lib/navigation';
 
@@ -35,7 +44,7 @@ function singleParam(value: string | string[] | undefined): string {
 }
 
 export default function NewExpense() {
-  const { getToken, isLoaded, isSignedIn } = useAuth();
+  const { getToken, isLoaded, isSignedIn, userId } = useAuth();
   const params = useLocalSearchParams<{
     ledgerId?: string | string[];
     expenseId?: string | string[];
@@ -79,6 +88,8 @@ export default function NewExpense() {
 
   return (
     <ExpenseForm
+      key={`${userId}.${ledgerId}.${expenseId}`}
+      currentUserId={userId ?? ''}
       ledgerId={ledgerId}
       expenseId={expenseId}
       getToken={getToken}
@@ -91,6 +102,7 @@ export default function NewExpense() {
 }
 
 function ExpenseForm({
+  currentUserId,
   ledgerId,
   expenseId,
   getToken,
@@ -99,6 +111,7 @@ function ExpenseForm({
   prefillCategory,
   prefillNote,
 }: {
+  currentUserId: string;
   ledgerId: string;
   expenseId: string;
   getToken: () => Promise<string | null>;
@@ -108,8 +121,14 @@ function ExpenseForm({
   prefillNote: string;
 }) {
   const router = useRouter();
-  const { user } = useUser();
-  const currentUserId = user?.id ?? '';
+  const ledgerData = useLedgerData();
+  const providerData = ledgerData.state.kind === 'ready' ? ledgerData.state.data : null;
+  // Snapshot the warm provider data once, so later refreshes never reset the form.
+  const seedRef = useRef<{ members: LedgerMember[] | null; readyData: LedgerReadyData | null }>({
+    members: providerData && providerData.ledger.id === ledgerId ? providerData.members : null,
+    readyData: providerData,
+  });
+  const insets = useSafeAreaInsets();
 
   const [ledgerName, setLedgerName] = useState('');
   const [members, setMembers] = useState<LedgerMember[]>([]);
@@ -131,8 +150,26 @@ function ExpenseForm({
   const [dueDayText, setDueDayText] = useState('1');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deleted, setDeleted] = useState(false);
+  const [showUndo, setShowUndo] = useState(true);
+  const [restoring, setRestoring] = useState(false);
+  const [touchedAmount, setTouchedAmount] = useState(false);
+  const [touchedShares, setTouchedShares] = useState<Record<string, boolean>>({});
+  const [touchedDueDay, setTouchedDueDay] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(false);
+
+  const draftKey = draftStorageKey(currentUserId, 'expense', ledgerId);
+  const draftEnabled =
+    Boolean(draftKey) &&
+    !expenseId &&
+    !prefillPaidBy &&
+    !prefillParticipants &&
+    !prefillCategory &&
+    !prefillNote;
+  const draftReadyRef = useRef(false);
+  const submitKeyRef = useRef<string | null>(null);
+  const restoreKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -140,11 +177,16 @@ function ExpenseForm({
       if (!ledgerId) {
         return;
       }
+      const seed = seedRef.current;
       const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
-      const detail = await client.getLedger(ledgerId);
+      const detail = seed?.members
+        ? { ledger: { name: seed.readyData?.ledger.name ?? '' }, members: seed.members }
+        : await client.getLedger(ledgerId);
       const active = detail.members.filter((member) => member.status === 'active');
       const existing = expenseId
-        ? (await client.getExpenses(ledgerId)).find((expense) => expense.id === expenseId)
+        ? seed?.readyData
+          ? seed.readyData.allExpenses.find((expense) => expense.id === expenseId)
+          : (await client.getExpenses(ledgerId)).find((expense) => expense.id === expenseId)
         : undefined;
       if (cancelled) {
         return;
@@ -235,6 +277,132 @@ function ExpenseForm({
     prefillCategory,
     prefillNote,
   ]);
+
+  useEffect(() => {
+    if (!draftEnabled || !draftKey) {
+      draftReadyRef.current = true;
+      return;
+    }
+    if (loadState !== 'ready') {
+      return;
+    }
+    let cancelled = false;
+    void (async (): Promise<void> => {
+      let raw: string | null = null;
+      try {
+        raw = await SecureStore.getItemAsync(draftKey);
+      } catch {
+        raw = null;
+      }
+      draftReadyRef.current = true;
+      if (cancelled || !raw) {
+        return;
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw) as unknown;
+      } catch {
+        return;
+      }
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        return;
+      }
+      const draft = parsed as Record<string, unknown>;
+      const stringField = (field: string): string | null =>
+        typeof draft[field] === 'string' ? draft[field] : null;
+      const amount = stringField('amountText');
+      if (amount !== null) setAmountText(amount);
+      const payer = stringField('paidById');
+      if (payer && members.some((member) => member.userId === payer)) setPaidById(payer);
+      if (Array.isArray(draft.participantIds)) {
+        const ids = draft.participantIds.filter(
+          (entry): entry is string =>
+            typeof entry === 'string' && members.some((member) => member.userId === entry),
+        );
+        if (ids.length > 0) setParticipantIds(ids);
+      }
+      if (draft.splitMode === 'equal' || draft.splitMode === 'exact') setSplitMode(draft.splitMode);
+      if (
+        typeof draft.shareTexts === 'object' &&
+        draft.shareTexts !== null &&
+        !Array.isArray(draft.shareTexts)
+      ) {
+        const shares: Record<string, string> = {};
+        for (const [userId, value] of Object.entries(draft.shareTexts)) {
+          if (typeof value === 'string') shares[userId] = value;
+        }
+        setShareTexts(shares);
+      }
+      const draftCategory = stringField('category');
+      if (draftCategory && (EXPENSE_CATEGORY_KEYS as readonly string[]).includes(draftCategory)) {
+        setCategory(draftCategory as ExpenseCategoryKey);
+      }
+      const happened = stringField('happenedOn');
+      if (happened) setHappenedOn(parseLocalDate(happened));
+      const draftNote = stringField('note');
+      if (draftNote !== null) setNote(draftNote);
+      if (typeof draft.makeRecurring === 'boolean') setMakeRecurring(draft.makeRecurring);
+      const dueDay = stringField('dueDayText');
+      if (dueDay !== null) setDueDayText(dueDay);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadState, draftEnabled, draftKey, members]);
+
+  useEffect(() => {
+    if (!draftEnabled || !draftKey || loadState !== 'ready' || !draftReadyRef.current) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      const draft = {
+        amountText,
+        paidById,
+        participantIds,
+        splitMode,
+        shareTexts,
+        category,
+        happenedOn: toDateString(happenedOn),
+        note,
+        makeRecurring,
+        dueDayText,
+      };
+      void SecureStore.setItemAsync(draftKey, JSON.stringify(draft))
+        .then(() => {
+          setDraftSaved(true);
+        })
+        .catch(() => undefined);
+    }, 1_000);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [
+    draftEnabled,
+    loadState,
+    draftKey,
+    amountText,
+    paidById,
+    participantIds,
+    splitMode,
+    shareTexts,
+    category,
+    happenedOn,
+    note,
+    makeRecurring,
+    dueDayText,
+  ]);
+
+  useEffect(() => {
+    if (!deleted) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setShowUndo(false);
+    }, 10_000);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [deleted]);
 
   const toggleParticipant = (userId: string): void => {
     setParticipantIds((previous) =>
@@ -328,8 +496,14 @@ function ExpenseForm({
       if (expenseId) {
         await client.updateExpense(ledgerId, expenseId, input);
       } else {
-        await client.createExpense(ledgerId, input);
+        const key = submitKeyRef.current ?? newIdempotencyKey();
+        submitKeyRef.current = key;
+        await client.createExpense(ledgerId, input, key);
+        if (draftEnabled && draftKey) {
+          void SecureStore.deleteItemAsync(draftKey).catch(() => undefined);
+        }
       }
+      ledgerData.forceRefresh();
       goHome(router);
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 401) {
@@ -352,8 +526,10 @@ function ExpenseForm({
     try {
       const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
       await client.deleteExpense(ledgerId, expenseId);
-      setConfirmDeleteOpen(false);
-      goHome(router);
+      restoreKeyRef.current = newIdempotencyKey();
+      ledgerData.forceRefresh();
+      setShowUndo(true);
+      setDeleted(true);
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 401) {
         setErrorMessage('Your session has expired. Sign out and sign in again.');
@@ -362,8 +538,32 @@ function ExpenseForm({
       } else {
         setErrorMessage('Something went wrong while deleting. Try again.');
       }
-      setConfirmDeleteOpen(false);
       setDeleting(false);
+    }
+  };
+
+  const handleRestore = async (): Promise<void> => {
+    if (!expenseId || restoring) {
+      return;
+    }
+    setErrorMessage(null);
+    setRestoring(true);
+    try {
+      const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
+      const key = restoreKeyRef.current ?? newIdempotencyKey();
+      restoreKeyRef.current = key;
+      await client.restoreExpense(ledgerId, expenseId, key);
+      ledgerData.forceRefresh();
+      goHome(router);
+    } catch (error) {
+      if (error instanceof ApiClientError && error.status === 401) {
+        setErrorMessage('Your session has expired. Sign out and sign in again.');
+      } else if (error instanceof ApiClientError) {
+        setErrorMessage(error.message);
+      } else {
+        setErrorMessage('Something went wrong while restoring. Try again.');
+      }
+      setRestoring(false);
     }
   };
 
@@ -390,6 +590,7 @@ function ExpenseForm({
     return (
       <LoadingScreen
         title="Getting the ledger ready"
+        variant="skeleton"
         description="Loading members, categories, and the latest split details."
         tip="Choose who shares the cost, then split it equally or enter exact amounts."
       />
@@ -440,6 +641,52 @@ function ExpenseForm({
     );
   }
 
+  if (deleted) {
+    return (
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}
+      >
+        <KaesuBrand textStyle={styles.title} />
+        <View style={styles.card}>
+          <Text accessibilityLiveRegion="polite" style={styles.bodyText}>
+            Expense deleted. Balances no longer include it. The activity feed keeps a full copy of
+            what was removed.
+          </Text>
+        </View>
+        {errorMessage ? (
+          <Text accessibilityRole="alert" style={styles.errorText}>
+            {errorMessage}
+          </Text>
+        ) : null}
+        {showUndo ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Undo delete"
+            disabled={restoring}
+            onPress={() => void handleRestore()}
+            style={({ pressed }) => [
+              styles.primaryButton,
+              pressed && styles.pressed,
+              restoring && styles.busyButton,
+            ]}
+          >
+            <Text style={styles.primaryButtonText}>{restoring ? 'Restoring…' : 'Undo delete'}</Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back to your ledger"
+          disabled={restoring}
+          onPress={() => goHome(router)}
+          style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.primaryButtonText}>Back to your ledger</Text>
+        </Pressable>
+      </ScrollView>
+    );
+  }
+
   const amountPaise = parseAmountToPaise(amountText);
   const assignedPaise = participantIds.reduce(
     (sum, userId) => sum + (parseAmountToPaise(shareTexts[userId] ?? '') ?? 0),
@@ -447,13 +694,15 @@ function ExpenseForm({
   );
   const remainingPaise =
     amountPaise !== null && amountPaise > 0 ? amountPaise - assignedPaise : null;
+  const dueDayValue = Number(dueDayText.trim());
+  const dueDayInvalid = !Number.isInteger(dueDayValue) || dueDayValue < 1 || dueDayValue > 28;
   const nameSuffix = (member: LedgerMember): string =>
     member.userId === currentUserId ? ' (You)' : member.status === 'former' ? ' (former)' : '';
 
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.header}>
@@ -469,6 +718,7 @@ function ExpenseForm({
           accessibilityLabel="Amount in rupees"
           editable={!submitting}
           keyboardType="decimal-pad"
+          onBlur={() => setTouchedAmount(true)}
           onChangeText={setAmountText}
           placeholder="0"
           placeholderTextColor={colors.inkMuted}
@@ -477,6 +727,11 @@ function ExpenseForm({
         />
         {amountPaise !== null && amountPaise > 0 ? (
           <Text style={styles.mutedText}>{formatPaise(amountPaise)} total</Text>
+        ) : null}
+        {touchedAmount && (amountPaise === null || amountPaise <= 0) ? (
+          <Text accessibilityRole="alert" style={styles.errorText}>
+            Enter an amount greater than zero.
+          </Text>
         ) : null}
       </View>
 
@@ -535,33 +790,44 @@ function ExpenseForm({
         {members.map((member) => {
           const isSelected = participantIds.includes(member.userId);
           if (splitMode === 'exact' && isSelected) {
+            const shareInvalid = (parseAmountToPaise(shareTexts[member.userId] ?? '') ?? 0) <= 0;
             return (
-              <View key={`share-${member.userId}`} style={styles.shareRow}>
-                <Pressable
-                  accessibilityRole="checkbox"
-                  accessibilityLabel={`${member.name}${nameSuffix(member)}, remove from expense`}
-                  accessibilityState={{ checked: isSelected, selected: isSelected }}
-                  disabled={submitting}
-                  onPress={() => toggleParticipant(member.userId)}
-                  style={({ pressed }) => [styles.shareToggle, pressed && styles.pressed]}
-                >
-                  <View style={[styles.selectionBox, styles.selectionBoxSelected]}>
-                    <Text style={styles.selectionMark}>✓</Text>
-                  </View>
-                  <Text style={styles.bodyText}>{`${member.name}${nameSuffix(member)}`}</Text>
-                </Pressable>
-                <TextInput
-                  accessibilityLabel={`${member.name} share in rupees`}
-                  editable={!submitting}
-                  keyboardType="decimal-pad"
-                  onChangeText={(text) =>
-                    setShareTexts((previous) => ({ ...previous, [member.userId]: text }))
-                  }
-                  placeholder="0"
-                  placeholderTextColor={colors.inkMuted}
-                  style={styles.shareInput}
-                  value={shareTexts[member.userId] ?? ''}
-                />
+              <View key={`share-${member.userId}`}>
+                <View style={styles.shareRow}>
+                  <Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={`${member.name}${nameSuffix(member)}, remove from expense`}
+                    accessibilityState={{ checked: isSelected, selected: isSelected }}
+                    disabled={submitting}
+                    onPress={() => toggleParticipant(member.userId)}
+                    style={({ pressed }) => [styles.shareToggle, pressed && styles.pressed]}
+                  >
+                    <View style={[styles.selectionBox, styles.selectionBoxSelected]}>
+                      <Text style={styles.selectionMark}>✓</Text>
+                    </View>
+                    <Text style={styles.bodyText}>{`${member.name}${nameSuffix(member)}`}</Text>
+                  </Pressable>
+                  <TextInput
+                    accessibilityLabel={`${member.name} share in rupees`}
+                    editable={!submitting}
+                    keyboardType="decimal-pad"
+                    onBlur={() =>
+                      setTouchedShares((previous) => ({ ...previous, [member.userId]: true }))
+                    }
+                    onChangeText={(text) =>
+                      setShareTexts((previous) => ({ ...previous, [member.userId]: text }))
+                    }
+                    placeholder="0"
+                    placeholderTextColor={colors.inkMuted}
+                    style={styles.shareInput}
+                    value={shareTexts[member.userId] ?? ''}
+                  />
+                </View>
+                {touchedShares[member.userId] && shareInvalid ? (
+                  <Text accessibilityRole="alert" style={styles.errorText}>
+                    {member.name} needs a share above zero.
+                  </Text>
+                ) : null}
               </View>
             );
           }
@@ -706,6 +972,7 @@ function ExpenseForm({
                 editable={!submitting}
                 keyboardType="number-pad"
                 maxLength={2}
+                onBlur={() => setTouchedDueDay(true)}
                 onChangeText={setDueDayText}
                 placeholder="1"
                 placeholderTextColor={colors.inkMuted}
@@ -716,6 +983,11 @@ function ExpenseForm({
                 1 to 28. It logs itself on this day each month. This month&apos;s bill is the
                 expense saved now.
               </Text>
+              {touchedDueDay && dueDayInvalid ? (
+                <Text accessibilityRole="alert" style={styles.errorText}>
+                  The due day must be a whole number from 1 to 28.
+                </Text>
+              ) : null}
             </>
           ) : null}
         </View>
@@ -725,6 +997,9 @@ function ExpenseForm({
         <Text accessibilityRole="alert" style={styles.errorText}>
           {errorMessage}
         </Text>
+      ) : null}
+      {draftSaved && draftEnabled ? (
+        <Text style={styles.mutedText}>Draft saved on this device</Text>
       ) : null}
 
       <Pressable
@@ -748,7 +1023,7 @@ function ExpenseForm({
           accessibilityRole="button"
           accessibilityLabel="Delete expense"
           disabled={submitting || deleting}
-          onPress={() => setConfirmDeleteOpen(true)}
+          onPress={() => void handleDelete()}
           style={({ pressed }) => [
             styles.deleteButton,
             pressed && styles.pressed,
@@ -758,19 +1033,6 @@ function ExpenseForm({
           <Text style={styles.deleteButtonText}>{deleting ? 'Deleting…' : 'Delete expense'}</Text>
         </Pressable>
       ) : null}
-
-      <ConfirmDialog
-        cancelLabel="Cancel"
-        confirmLabel="Delete"
-        destructive
-        message="It leaves balances right away. The activity feed keeps a full copy of what was removed."
-        onCancel={() => setConfirmDeleteOpen(false)}
-        onConfirm={() => void handleDelete()}
-        title="Delete this expense?"
-        visible={confirmDeleteOpen}
-        confirmBusy={deleting}
-        busyLabel="Deleting…"
-      />
     </ScrollView>
   );
 }

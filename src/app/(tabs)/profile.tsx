@@ -1,7 +1,7 @@
 import { useAuth, useClerk, useUser } from '@clerk/expo';
 import * as SecureStore from 'expo-secure-store';
-import { Redirect } from 'expo-router';
-import { useState } from 'react';
+import { Redirect, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import {
   Linking,
   Platform,
@@ -40,6 +40,13 @@ export default function ProfileScreen() {
   const [upiBusy, setUpiBusy] = useState(false);
   const [upiError, setUpiError] = useState<string | null>(null);
   const [savedUpiId, setSavedUpiId] = useState<string | null>(null);
+
+  const refreshData = data.refresh;
+  useFocusEffect(
+    useCallback(() => {
+      refreshData();
+    }, [refreshData]),
+  );
 
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
@@ -133,6 +140,7 @@ export default function ProfileScreen() {
       const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
       const saved = await client.setMyUpiId(value);
       setSavedUpiId(saved.upiId);
+      data.forceRefresh();
       setEditingUpi(false);
     } catch (error) {
       console.error('Saving UPI ID failed', error);

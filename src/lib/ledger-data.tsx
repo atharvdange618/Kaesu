@@ -14,6 +14,7 @@ import { Platform } from 'react-native';
 import {
   ApiClientError,
   createApiClient,
+  newIdempotencyKey,
   resolveApiBaseUrl,
   resolveLedgerSelection,
   type ActivityEntry,
@@ -30,6 +31,9 @@ import {
 const apiBaseUrl = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, Platform.OS);
 
 const SELECTED_LEDGER_KEY = 'kaesu.selected-ledger-id';
+
+/** Focus refetches inside this window reuse the in-memory data as-is. */
+const STALE_TIME_MS = 30_000;
 
 export interface TaggedExpense extends Expense {
   ledgerName: string;
@@ -67,7 +71,10 @@ interface LedgerDataContextValue {
   state: LedgerLoadState;
   refreshError: string | null;
   refreshing: boolean;
+  /** Refetch unless the last load finished within the stale window. */
   refresh: () => void;
+  /** Refetch now, ignoring the stale window. For pull-to-refresh and retries. */
+  forceRefresh: () => void;
   retry: () => void;
   selectLedger: (ledgerId: string) => void;
   createLedger: (name: string) => Promise<void>;
@@ -94,6 +101,7 @@ export function LedgerDataProvider({ children }: { children: ReactNode }) {
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [selectedOverride, setSelectedOverride] = useState<string | null>(null);
   const stateRef = useRef<LedgerLoadState>({ kind: 'loading' });
+  const lastLoadedAtRef = useRef(0);
 
   useEffect(() => {
     stateRef.current = state;
@@ -118,6 +126,7 @@ export function LedgerDataProvider({ children }: { children: ReactNode }) {
       const selected = resolveLedgerSelection(ledgers, selectedOverride ?? storedId);
       if (!selected) {
         if (!cancelled) {
+          lastLoadedAtRef.current = Date.now();
           setRefreshError(null);
           setState({ kind: 'no-ledger' });
         }
@@ -194,6 +203,7 @@ export function LedgerDataProvider({ children }: { children: ReactNode }) {
       );
 
       if (!cancelled) {
+        lastLoadedAtRef.current = Date.now();
         setRefreshError(null);
         setState({
           kind: 'ready',
@@ -238,6 +248,19 @@ export function LedgerDataProvider({ children }: { children: ReactNode }) {
   }, [getToken, attempt, selectedOverride, isSignedIn]);
 
   const refresh = useCallback((): void => {
+    const kind = stateRef.current.kind;
+    if (
+      (kind === 'ready' || kind === 'no-ledger') &&
+      Date.now() - lastLoadedAtRef.current < STALE_TIME_MS
+    ) {
+      return;
+    }
+    setRefreshing(true);
+    setAttempt((value) => value + 1);
+  }, []);
+
+  const forceRefresh = useCallback((): void => {
+    lastLoadedAtRef.current = 0;
     setRefreshing(true);
     setAttempt((value) => value + 1);
   }, []);
@@ -261,7 +284,7 @@ export function LedgerDataProvider({ children }: { children: ReactNode }) {
   const createLedger = useCallback(
     async (name: string): Promise<void> => {
       const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
-      const created: LedgerDetail = await client.createLedger(name);
+      const created: LedgerDetail = await client.createLedger(name, newIdempotencyKey());
       selectLedger(created.id);
     },
     [getToken, selectLedger],
@@ -269,7 +292,16 @@ export function LedgerDataProvider({ children }: { children: ReactNode }) {
 
   return (
     <LedgerDataContext.Provider
-      value={{ state, refreshError, refreshing, refresh, retry, selectLedger, createLedger }}
+      value={{
+        state,
+        refreshError,
+        refreshing,
+        refresh,
+        forceRefresh,
+        retry,
+        selectLedger,
+        createLedger,
+      }}
     >
       {children}
     </LedgerDataContext.Provider>

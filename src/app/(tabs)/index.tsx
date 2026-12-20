@@ -1,7 +1,10 @@
 import { useAuth, useUser } from '@clerk/expo';
 import { Redirect, useFocusEffect, useRouter, type Href } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Animated,
+  BackHandler,
+  PanResponder,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -68,6 +71,50 @@ function HomeScreen() {
   const [drawerError, setDrawerError] = useState<string | null>(null);
 
   const refreshData = data.refresh;
+  const [drawerPan] = useState(() => new Animated.Value(0));
+  const [drawerPanResponder] = useState(() =>
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_event, gesture) =>
+        gesture.dx < -12 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
+      onPanResponderGrant: () => {
+        drawerPan.stopAnimation();
+      },
+      onPanResponderMove: (_event, gesture) => {
+        drawerPan.setValue(Math.min(0, gesture.dx));
+      },
+      onPanResponderRelease: (_event, gesture) => {
+        if (gesture.dx < -90 || gesture.vx < -0.8) {
+          setDrawerOpen(false);
+          drawerPan.setValue(0);
+        } else {
+          Animated.spring(drawerPan, { toValue: 0, useNativeDriver: true }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(drawerPan, { toValue: 0, useNativeDriver: true }).start();
+      },
+    }),
+  );
+
+  useEffect(() => {
+    if (drawerOpen) {
+      drawerPan.setValue(0);
+    }
+  }, [drawerOpen, drawerPan]);
+
+  useEffect(() => {
+    if (!drawerOpen) {
+      return;
+    }
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setDrawerOpen(false);
+      return true;
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, [drawerOpen]);
+
   const firstFocus = useRef(true);
   useFocusEffect(
     useCallback(() => {
@@ -124,6 +171,7 @@ function HomeScreen() {
     return (
       <LoadingScreen
         title="Pulling your ledger together"
+        variant="skeleton"
         description="Checking the latest balances and expenses."
         tip="Balances update when anyone logs a cost or records a repayment."
       />
@@ -292,7 +340,7 @@ function HomeScreen() {
         refreshControl={
           <RefreshControl
             refreshing={data.refreshing}
-            onRefresh={data.refresh}
+            onRefresh={data.forceRefresh}
             tintColor={colors.accent}
             colors={[colors.accent]}
           />
@@ -338,7 +386,7 @@ function HomeScreen() {
               accessibilityRole="button"
               accessibilityLabel="Retry loading your ledger"
               hitSlop={8}
-              onPress={data.refresh}
+              onPress={data.forceRefresh}
               style={styles.linkButton}
             >
               <Text style={styles.linkText}>Try again</Text>
@@ -481,13 +529,25 @@ function HomeScreen() {
             onPress={() => setDrawerOpen(false)}
             style={styles.backdrop}
           />
-          <View style={styles.drawerPanel}>
+          <Animated.View
+            style={[styles.drawerPanel, { transform: [{ translateX: drawerPan }] }]}
+            {...drawerPanResponder.panHandlers}
+          >
             <View style={styles.drawerUser}>
               <Avatar name={clerkName} size={42} tint="me" />
               <View style={styles.grow}>
                 <Text style={styles.drawerUserName}>{clerkName}</Text>
                 <Text style={styles.meta}>{clerkEmail}</Text>
               </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close ledger drawer"
+                hitSlop={8}
+                onPress={() => setDrawerOpen(false)}
+                style={styles.linkButton}
+              >
+                <Text style={styles.linkText}>Close</Text>
+              </Pressable>
             </View>
 
             <Text style={[styles.caption, styles.drawerCaption]}>Your ledgers</Text>
@@ -620,7 +680,7 @@ function HomeScreen() {
                 </Text>
               </Pressable>
             </View>
-          </View>
+          </Animated.View>
         </View>
       ) : null}
     </View>

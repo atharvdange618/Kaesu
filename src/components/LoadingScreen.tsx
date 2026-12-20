@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { KaesuBrand } from '@/components/KaesuBrand';
@@ -7,11 +8,46 @@ export function LoadingScreen({
   title,
   description,
   tip,
+  variant = 'default',
 }: {
   title: string;
   description: string;
   tip: string;
+  variant?: 'default' | 'skeleton';
 }) {
+  // Loads that finish fast never flash a loader; skeleton shapes reserve space.
+  const [showContent, setShowContent] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setShowContent(true);
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, []);
+
+  if (!showContent) {
+    return <View style={styles.screen} />;
+  }
+
+  if (variant === 'skeleton') {
+    return (
+      <View style={styles.screen}>
+        <View style={styles.content}>
+          <KaesuBrand style={styles.brandRow} textStyle={styles.brand} />
+          <View style={[styles.skeletonBlock, styles.skeletonHero]} />
+          <View style={[styles.skeletonBlock, styles.skeletonCard]} />
+          <View style={[styles.skeletonBlock, styles.skeletonCard]} />
+          <View style={[styles.skeletonBlock, styles.skeletonCardShort]} />
+          <View style={styles.loadingRow}>
+            <ActivityIndicator accessibilityLabel="Loading" color={colors.accent} size="small" />
+            <Text style={styles.loadingText}>{title}</Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.screen}>
       <View style={styles.content}>
@@ -358,5 +394,23 @@ const styles = StyleSheet.create({
     color: colors.inkMuted,
     fontSize: fontSize.caption,
     fontWeight: '600',
+  },
+  skeletonBlock: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: radius.card,
+    width: '100%',
+  },
+  skeletonHero: {
+    height: 120,
+  },
+  skeletonCard: {
+    height: 72,
+  },
+  skeletonCardShort: {
+    alignSelf: 'flex-start',
+    height: 72,
+    width: '62%',
   },
 });

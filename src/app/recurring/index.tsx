@@ -1,6 +1,6 @@
 import { useAuth, useUser } from '@clerk/expo';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
@@ -8,6 +8,7 @@ import { LoadingScreen } from '@/components/LoadingScreen';
 import { KaesuBrand } from '@/components/KaesuBrand';
 import {
   createApiClient,
+  newIdempotencyKey,
   resolveApiBaseUrl,
   type LedgerMember,
   type RecurringTemplate,
@@ -17,6 +18,7 @@ import { formatPaise, parseAmountToPaise, paiseToRupeeText } from '@/lib/format'
 import { splitExpenseShares } from '@/lib/ledger';
 import { ledgerErrorMessage, useLedgerData } from '@/lib/ledger-data';
 import { goHome } from '@/lib/navigation';
+import { setTemplatePaused } from '@/lib/recurring-state';
 
 const apiBaseUrl = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, Platform.OS);
 
@@ -112,18 +114,29 @@ function RecurringScreen({
   const data = useLedgerData();
   const currentUserId = user?.id ?? '';
 
-  const [templates, setTemplates] = useState<RecurringTemplate[]>([]);
-  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const seededTemplates =
+    data.state.kind === 'ready' && data.state.data.ledger.id === ledgerId
+      ? data.state.data.templates
+      : null;
+
+  const [templates, setTemplates] = useState<RecurringTemplate[]>(() => seededTemplates ?? []);
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>(() =>
+    seededTemplates ? 'ready' : 'loading',
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
+  const pendingToggles = useRef(new Set<string>());
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<TemplateFormState>(blankForm());
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [touchedDueDay, setTouchedDueDay] = useState(false);
+  const [touchedAmount, setTouchedAmount] = useState(false);
+  const submitKeyRef = useRef<string | null>(null);
 
   const members: LedgerMember[] = data.state.kind === 'ready' ? data.state.data.members : [];
   const activeMembers = members.filter((member) => member.status === 'active');
@@ -133,8 +146,10 @@ function RecurringScreen({
       ? (data.state.data.ledgers.find((ledger) => ledger.id === ledgerId)?.name ?? null)
       : null;
 
+  const seededSnapshotRef = useRef<RecurringTemplate[] | null>(seededTemplates);
+
   useEffect(() => {
-    if (!ledgerId) {
+    if (!ledgerId || seededSnapshotRef.current) {
       return;
     }
     let cancelled = false;
@@ -174,10 +189,13 @@ function RecurringScreen({
     const list = await client.listTemplates(ledgerId);
     setTemplates(list);
     // Home reads templates from the shared load cycle (due-today row).
-    data.refresh();
+    data.forceRefresh();
   };
 
   const openCreateForm = (): void => {
+    submitKeyRef.current = newIdempotencyKey();
+    setTouchedDueDay(false);
+    setTouchedAmount(false);
     const next = blankForm();
     next.paidById =
       activeMembers.find((member) => member.userId === currentUserId)?.userId ??
@@ -191,6 +209,8 @@ function RecurringScreen({
   };
 
   const openEditForm = (template: RecurringTemplate): void => {
+    setTouchedDueDay(false);
+    setTouchedAmount(false);
     setForm(formFromTemplate(template));
     setEditingId(template.id);
     setFormError(null);
@@ -267,7 +287,9 @@ function RecurringScreen({
       if (editingId) {
         await client.updateTemplate(ledgerId, editingId, input);
       } else {
-        await client.createTemplate(ledgerId, input);
+        const key = submitKeyRef.current ?? newIdempotencyKey();
+        submitKeyRef.current = key;
+        await client.createTemplate(ledgerId, input, key);
       }
       await reload();
       setFormOpen(false);
@@ -280,8 +302,11 @@ function RecurringScreen({
   };
 
   const handlePauseToggle = async (template: RecurringTemplate): Promise<void> => {
+    if (pendingToggles.current.has(template.id)) return;
+    pendingToggles.current.add(template.id);
+    setBusyIds(new Set(pendingToggles.current));
     setActionError(null);
-    setBusyId(template.id);
+    setTemplates((current) => setTemplatePaused(current, template.id, !template.paused));
     try {
       const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
       if (template.paused) {
@@ -289,12 +314,14 @@ function RecurringScreen({
       } else {
         await client.pauseTemplate(ledgerId, template.id);
       }
-      await reload();
+      data.forceRefresh();
     } catch (error) {
       console.error('Pausing template failed', error);
+      setTemplates((current) => setTemplatePaused(current, template.id, template.paused));
       setActionError(ledgerErrorMessage(error));
     } finally {
-      setBusyId(null);
+      pendingToggles.current.delete(template.id);
+      setBusyIds(new Set(pendingToggles.current));
     }
   };
 
@@ -355,6 +382,7 @@ function RecurringScreen({
     return (
       <LoadingScreen
         title="Finding your recurring bills"
+        variant="skeleton"
         description="Checking due dates, reminders, and saved templates."
         tip="Fixed bills auto-log; variable bills remind the usual payer."
       />
@@ -372,8 +400,14 @@ function RecurringScreen({
           accessibilityRole="button"
           accessibilityLabel="Retry loading recurring bills"
           onPress={() => {
-            setLoadState('loading');
-            setAttempt((value) => value + 1);
+            const snapshot = seededSnapshotRef.current;
+            if (snapshot) {
+              setTemplates(snapshot);
+              setLoadState('ready');
+            } else {
+              setLoadState('loading');
+              setAttempt((value) => value + 1);
+            }
           }}
           style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
         >
@@ -392,6 +426,9 @@ function RecurringScreen({
   );
   const remainingPaise =
     amountPaise !== null && amountPaise > 0 ? amountPaise - assignedPaise : null;
+  const formDueDayValue = Number(form.dueDayText.trim());
+  const formDueDayInvalid =
+    !Number.isInteger(formDueDayValue) || formDueDayValue < 1 || formDueDayValue > 28;
 
   return (
     <View style={styles.screen}>
@@ -423,6 +460,7 @@ function RecurringScreen({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Create a recurring bill"
+            disabled={busyIds.size > 0}
             onPress={openCreateForm}
             style={({ pressed }) => [
               styles.primaryButton,
@@ -490,6 +528,7 @@ function RecurringScreen({
               editable={!saving}
               keyboardType="number-pad"
               maxLength={2}
+              onBlur={() => setTouchedDueDay(true)}
               onChangeText={(text) => setForm((previous) => ({ ...previous, dueDayText: text }))}
               placeholder="1"
               placeholderTextColor={colors.inkMuted}
@@ -497,6 +536,11 @@ function RecurringScreen({
               value={form.dueDayText}
             />
             <Text style={styles.mutedText}>1 to 28. Default 1 warns you ahead of rent day.</Text>
+            {touchedDueDay && formDueDayInvalid ? (
+              <Text accessibilityRole="alert" style={styles.errorText}>
+                The due day must be a whole number from 1 to 28.
+              </Text>
+            ) : null}
 
             {form.mode === 'fixed' ? (
               <>
@@ -505,6 +549,7 @@ function RecurringScreen({
                   accessibilityLabel="Amount in rupees"
                   editable={!saving}
                   keyboardType="decimal-pad"
+                  onBlur={() => setTouchedAmount(true)}
                   onChangeText={(text) =>
                     setForm((previous) => ({ ...previous, amountText: text }))
                   }
@@ -513,6 +558,11 @@ function RecurringScreen({
                   style={styles.amountInput}
                   value={form.amountText}
                 />
+                {touchedAmount && (amountPaise === null || amountPaise <= 0) ? (
+                  <Text accessibilityRole="alert" style={styles.errorText}>
+                    Enter an amount greater than zero.
+                  </Text>
+                ) : null}
               </>
             ) : null}
 
@@ -769,7 +819,7 @@ function RecurringScreen({
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Edit ${labelOfCategory(template.category)} bill`}
-                      disabled={busyId === template.id}
+                      disabled={busyIds.size > 0 || formOpen}
                       onPress={() => openEditForm(template)}
                       style={({ pressed }) => [styles.outlinedButton, pressed && styles.pressed]}
                     >
@@ -778,16 +828,20 @@ function RecurringScreen({
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={template.paused ? 'Resume bill' : 'Pause bill'}
-                      disabled={busyId === template.id}
+                      disabled={busyIds.has(template.id) || formOpen || saving}
                       onPress={() => void handlePauseToggle(template)}
                       style={({ pressed }) => [
                         styles.outlinedButton,
                         pressed && styles.pressed,
-                        busyId === template.id && styles.busyButton,
+                        busyIds.has(template.id) && styles.busyButton,
                       ]}
                     >
                       <Text style={styles.outlinedButtonText}>
-                        {busyId === template.id ? 'Working…' : template.paused ? 'Resume' : 'Pause'}
+                        {busyIds.has(template.id)
+                          ? 'Working…'
+                          : template.paused
+                            ? 'Resume'
+                            : 'Pause'}
                       </Text>
                     </Pressable>
                   </View>

@@ -1,22 +1,26 @@
 import { useAuth } from '@clerk/expo';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { KaesuBrand } from '@/components/KaesuBrand';
 import { LoadingScreen } from '@/components/LoadingScreen';
-import { ApiClientError, createApiClient, resolveApiBaseUrl } from '@/lib/api';
+import { ApiClientError, createApiClient, newIdempotencyKey, resolveApiBaseUrl } from '@/lib/api';
 import { goHome } from '@/lib/navigation';
+import { useLedgerData } from '@/lib/ledger-data';
+import { acceptInviteAndRefresh } from '@/lib/ledger-actions';
 
 const apiBaseUrl = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, Platform.OS);
 
 export default function JoinLedger() {
   const router = useRouter();
+  const data = useLedgerData();
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const params = useLocalSearchParams<{ code?: string | string[] }>();
   const code = (Array.isArray(params.code) ? params.code[0] : params.code) ?? '';
 
+  const submitKeyRef = useRef<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [joinedName, setJoinedName] = useState<string | null>(null);
@@ -65,7 +69,9 @@ export default function JoinLedger() {
     setJoining(true);
     try {
       const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
-      const ledger = await client.acceptInvite(code.trim());
+      const key = submitKeyRef.current ?? newIdempotencyKey();
+      submitKeyRef.current = key;
+      const ledger = await acceptInviteAndRefresh(client, code.trim(), key, data.forceRefresh);
       setJoinedName(ledger.name);
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 401) {

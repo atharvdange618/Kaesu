@@ -1,6 +1,6 @@
 import { useAuth, useUser } from '@clerk/expo';
-import { Redirect, useRouter, type Href } from 'expo-router';
-import { useState } from 'react';
+import { Redirect, useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ActivityRow } from '@/components/ActivityRow';
@@ -43,6 +43,13 @@ export default function ActivityScreen() {
   const router = useRouter();
   const data = useLedgerData();
 
+  const refreshData = data.refresh;
+  useFocusEffect(
+    useCallback(() => {
+      refreshData();
+    }, [refreshData]),
+  );
+
   const [today] = useState(() => toDateString(new Date()));
   const [yesterday] = useState(() => {
     const date = new Date();
@@ -74,6 +81,7 @@ export default function ActivityScreen() {
     return (
       <LoadingScreen
         title="Gathering your activity"
+        variant="skeleton"
         description="Bringing expenses and repayments from your ledgers into one timeline."
         tip="Open an expense from the timeline to review or correct it."
       />
@@ -207,7 +215,7 @@ export default function ActivityScreen() {
       refreshControl={
         <RefreshControl
           refreshing={data.refreshing}
-          onRefresh={data.refresh}
+          onRefresh={data.forceRefresh}
           tintColor={colors.accent}
           colors={[colors.accent]}
         />
@@ -234,7 +242,7 @@ export default function ActivityScreen() {
             accessibilityRole="button"
             accessibilityLabel="Retry loading activity"
             hitSlop={8}
-            onPress={data.refresh}
+            onPress={data.forceRefresh}
             style={styles.linkButton}
           >
             <Text style={styles.linkText}>Try again</Text>

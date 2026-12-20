@@ -31,3 +31,20 @@ export function buildUpiPayUrl(request: UpiPayRequest): string {
   }
   return `upi://pay?${params.toString()}`;
 }
+
+/** Check the displayed destination against the server before opening a payment app. */
+export async function prepareUpiPayment(
+  getMembers: () => Promise<readonly { userId: string; name: string; upiId: string | null }[]>,
+  toId: string,
+  expectedUpiId: string,
+  amountPaise: number,
+  note: string,
+): Promise<{ kind: 'changed'; upiId: string | null } | { kind: 'ready'; url: string }> {
+  const payee = (await getMembers()).find((member) => member.userId === toId);
+  const upiId = payee?.upiId ?? null;
+  if (!payee || !upiId || upiId !== expectedUpiId) return { kind: 'changed', upiId };
+  return {
+    kind: 'ready',
+    url: buildUpiPayUrl({ upiId, payeeName: payee.name, amountPaise, note }),
+  };
+}

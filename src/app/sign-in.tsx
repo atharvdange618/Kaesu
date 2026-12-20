@@ -42,6 +42,8 @@ export default function SignIn() {
   const [codeMode, setCodeMode] = useState<CodeMode>('sign-in');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [googleBusy, setGoogleBusy] = useState(false);
+  const [touchedEmail, setTouchedEmail] = useState(false);
+  const [touchedCode, setTouchedCode] = useState(false);
 
   const busy = googleBusy || signInStatus === 'fetching' || signUpStatus === 'fetching';
 
@@ -319,6 +321,7 @@ export default function SignIn() {
               autoCorrect={false}
               editable={!busy}
               keyboardType="email-address"
+              onBlur={() => setTouchedEmail(true)}
               onChangeText={setEmail}
               onSubmitEditing={() => {
                 if (!busy) void handleSendCode();
@@ -330,6 +333,11 @@ export default function SignIn() {
               textContentType="emailAddress"
               value={email}
             />
+            {touchedEmail && !/^\S+@\S+\.\S+$/.test(email.trim()) ? (
+              <Text accessibilityRole="alert" style={styles.errorText}>
+                Enter a valid email address.
+              </Text>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Email me a code"
@@ -353,6 +361,7 @@ export default function SignIn() {
               autoComplete="sms-otp"
               editable={!busy}
               keyboardType="number-pad"
+              onBlur={() => setTouchedCode(true)}
               onChangeText={setCode}
               placeholder="123456"
               placeholderTextColor={colors.inkMuted}
@@ -363,6 +372,11 @@ export default function SignIn() {
               textContentType="oneTimeCode"
               value={code}
             />
+            {touchedCode && !code.trim() ? (
+              <Text accessibilityRole="alert" style={styles.errorText}>
+                Enter the code from your email.
+              </Text>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Verify code and sign in"

@@ -1,7 +1,7 @@
-import { useAuth, useUser } from '@clerk/expo';
+import { useAuth } from '@clerk/expo';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Linking,
   Platform,
@@ -12,11 +12,20 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { KaesuBrand } from '@/components/KaesuBrand';
-import { ApiClientError, createApiClient, resolveApiBaseUrl, type LedgerMember } from '@/lib/api';
+import * as SecureStore from 'expo-secure-store';
+
+import {
+  ApiClientError,
+  createApiClient,
+  newIdempotencyKey,
+  resolveApiBaseUrl,
+  type LedgerMember,
+} from '@/lib/api';
 import {
   formatDateLabel,
   formatPaise,
@@ -24,8 +33,10 @@ import {
   parseAmountToPaise,
   toDateString,
 } from '@/lib/format';
+import { useLedgerData } from '@/lib/ledger-data';
+import { draftStorageKey } from '@/lib/drafts';
 import { goHome } from '@/lib/navigation';
-import { buildUpiPayUrl } from '@/lib/upi';
+import { prepareUpiPayment } from '@/lib/upi';
 
 const apiBaseUrl = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, Platform.OS);
 
@@ -43,7 +54,7 @@ function firstParam(value: string | string[] | undefined): string {
 }
 
 export default function NewSettlement() {
-  const { getToken, isLoaded, isSignedIn } = useAuth();
+  const { getToken, isLoaded, isSignedIn, userId } = useAuth();
   const params = useLocalSearchParams<{
     ledgerId?: string | string[];
     fromId?: string | string[];
@@ -80,6 +91,8 @@ export default function NewSettlement() {
 
   return (
     <SettlementForm
+      key={`${userId}.${ledgerId}.${fromId}.${toId}`}
+      currentUserId={userId ?? ''}
       ledgerId={ledgerId}
       fromId={fromId}
       toId={toId}
@@ -90,12 +103,14 @@ export default function NewSettlement() {
 }
 
 function SettlementForm({
+  currentUserId,
   ledgerId,
   fromId,
   toId,
   amountPaise: initialAmountPaise,
   getToken,
 }: {
+  currentUserId: string;
   ledgerId: string;
   fromId: string;
   toId: string;
@@ -103,8 +118,8 @@ function SettlementForm({
   getToken: () => Promise<string | null>;
 }) {
   const router = useRouter();
-  const { user } = useUser();
-  const currentUserId = user?.id ?? '';
+  const ledgerData = useLedgerData();
+  const insets = useSafeAreaInsets();
 
   const [members, setMembers] = useState<LedgerMember[]>([]);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -121,13 +136,28 @@ function SettlementForm({
   const [note, setNote] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [touchedAmount, setTouchedAmount] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(false);
+  const draftKey = draftStorageKey(currentUserId, 'settlement', ledgerId, fromId, toId);
+  const draftReadyRef = useRef(false);
+  const submitKeyRef = useRef<string | null>(null);
 
   const [payeeUpiId, setPayeeUpiId] = useState<string | null>(null);
   const [myUpiInput, setMyUpiInput] = useState('');
   const [savingUpi, setSavingUpi] = useState(false);
+  const [checkingUpi, setCheckingUpi] = useState(false);
+  const checkingUpiRef = useRef(false);
+  const mountedRef = useRef(true);
   const [upiMessage, setUpiMessage] = useState<string | null>(null);
 
   const paramsValid = Boolean(ledgerId && fromId && toId && initialAmountPaise);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!paramsValid) {
@@ -163,14 +193,73 @@ function SettlementForm({
     };
   }, [getToken, ledgerId, toId, attempt, paramsValid]);
 
+  useEffect(() => {
+    if (!paramsValid || !draftKey) {
+      draftReadyRef.current = true;
+      return;
+    }
+    if (loadState !== 'ready') {
+      return;
+    }
+    let cancelled = false;
+    void (async (): Promise<void> => {
+      let raw: string | null = null;
+      try {
+        raw = await SecureStore.getItemAsync(draftKey);
+      } catch {
+        raw = null;
+      }
+      draftReadyRef.current = true;
+      if (cancelled || !raw) {
+        return;
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw) as unknown;
+      } catch {
+        return;
+      }
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        return;
+      }
+      const draft = parsed as Record<string, unknown>;
+      if (typeof draft.amountText === 'string') setAmountText(draft.amountText);
+      if (typeof draft.note === 'string') setNote(draft.note);
+      if (typeof draft.utr === 'string') setUtr(draft.utr);
+      if (typeof draft.paidOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(draft.paidOn)) {
+        setPaidOn(new Date(`${draft.paidOn}T00:00:00`));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadState, paramsValid, draftKey]);
+
+  useEffect(() => {
+    if (!paramsValid || !draftKey || loadState !== 'ready' || !draftReadyRef.current) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      const draft = { amountText, note, utr, paidOn: toDateString(paidOn) };
+      void SecureStore.setItemAsync(draftKey, JSON.stringify(draft))
+        .then(() => {
+          setDraftSaved(true);
+        })
+        .catch(() => undefined);
+    }, 1_000);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [paramsValid, loadState, draftKey, amountText, note, utr, paidOn]);
+
   const nameById = new Map(members.map((member) => [member.userId, member.name]));
   const nameOf = (userId: string): string => nameById.get(userId) ?? userId;
   const labelOf = (userId: string): string => (userId === currentUserId ? 'You' : nameOf(userId));
 
   const amountPaise = parseAmountToPaise(amountText);
 
-  const handlePayWithUpi = (): void => {
-    if (!payeeUpiId) {
+  const handlePayWithUpi = async (): Promise<void> => {
+    if (!payeeUpiId || checkingUpiRef.current || submitting || savingUpi) {
       return;
     }
     if (amountPaise === null || amountPaise <= 0) {
@@ -178,26 +267,41 @@ function SettlementForm({
       return;
     }
     setErrorMessage(null);
-    let url: string;
+    checkingUpiRef.current = true;
+    setCheckingUpi(true);
     try {
-      url = buildUpiPayUrl({
-        upiId: payeeUpiId,
-        payeeName: nameOf(toId),
+      const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
+      const result = await prepareUpiPayment(
+        async () => (await client.getLedger(ledgerId)).members,
+        toId,
+        payeeUpiId,
         amountPaise,
-        note: note.trim(),
+        note,
+      );
+      if (!mountedRef.current) return;
+      if (result.kind === 'changed') {
+        setPayeeUpiId(result.upiId);
+        setMyUpiInput(result.upiId ?? '');
+        setErrorMessage('The recipient’s UPI ID changed. Check the current details before paying.');
+        return;
+      }
+      await Linking.openURL(result.url).catch((error: unknown) => {
+        console.error('Opening the UPI app failed', error);
+        setErrorMessage(
+          'No UPI app could open the payment. Pay another way, then record it below.',
+        );
       });
     } catch (error) {
-      console.error('Building the UPI payment link failed', error);
-      setErrorMessage('That amount cannot be paid over UPI. Record the payment manually.');
-      return;
+      console.error('Checking the UPI payment destination failed', error);
+      setErrorMessage('Could not verify the recipient’s UPI ID. Try again before paying.');
+    } finally {
+      checkingUpiRef.current = false;
+      setCheckingUpi(false);
     }
-    void Linking.openURL(url).catch((error: unknown) => {
-      console.error('Opening the UPI app failed', error);
-      setErrorMessage('No UPI app could open the payment. Pay another way, then record it below.');
-    });
   };
 
   const handleSaveMyUpiId = async (): Promise<void> => {
+    if (checkingUpiRef.current) return;
     const value = myUpiInput.trim();
     if (!value) {
       setUpiMessage('Type your UPI ID first, like name@okbank.');
@@ -209,6 +313,7 @@ function SettlementForm({
       const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
       const saved = await client.setMyUpiId(value);
       setPayeeUpiId(saved.upiId);
+      ledgerData.forceRefresh();
       setUpiMessage('Saved. People can now pay you from Kaesu.');
     } catch (error) {
       setUpiMessage(
@@ -220,6 +325,7 @@ function SettlementForm({
   };
 
   const handleRecord = async (): Promise<void> => {
+    if (checkingUpiRef.current) return;
     if (amountPaise === null || amountPaise <= 0) {
       setErrorMessage('Enter an amount greater than zero.');
       return;
@@ -233,14 +339,22 @@ function SettlementForm({
     setSubmitting(true);
     try {
       const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
-      await client.createSettlement(ledgerId, {
-        fromUserId: fromId,
-        toUserId: toId,
-        amountPaise,
-        paidOn: toDateString(paidOn),
-        note: note.trim(),
-        ...(trimmedUtr ? { utr: trimmedUtr } : {}),
-      });
+      const key = submitKeyRef.current ?? newIdempotencyKey();
+      submitKeyRef.current = key;
+      await client.createSettlement(
+        ledgerId,
+        {
+          fromUserId: fromId,
+          toUserId: toId,
+          amountPaise,
+          paidOn: toDateString(paidOn),
+          note: note.trim(),
+          ...(trimmedUtr ? { utr: trimmedUtr } : {}),
+        },
+        key,
+      );
+      if (draftKey) void SecureStore.deleteItemAsync(draftKey).catch(() => undefined);
+      ledgerData.forceRefresh();
       goHome(router);
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 401) {
@@ -279,6 +393,7 @@ function SettlementForm({
     return (
       <LoadingScreen
         title="Checking the ledger"
+        variant="skeleton"
         description="Loading balances and members before you record a repayment."
         tip="A payment is recorded after you confirm its amount and date."
       />
@@ -338,7 +453,7 @@ function SettlementForm({
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.header}>
@@ -359,14 +474,20 @@ function SettlementForm({
         <Text style={styles.fieldLabel}>Amount paid</Text>
         <TextInput
           accessibilityLabel="Amount paid in rupees"
-          editable={!submitting}
+          editable={!submitting && !checkingUpi}
           keyboardType="decimal-pad"
+          onBlur={() => setTouchedAmount(true)}
           onChangeText={setAmountText}
           placeholder="0"
           placeholderTextColor={colors.inkMuted}
           style={styles.amountInput}
           value={amountText}
         />
+        {touchedAmount && (amountPaise === null || amountPaise <= 0) ? (
+          <Text accessibilityRole="alert" style={styles.errorText}>
+            Enter an amount greater than zero.
+          </Text>
+        ) : null}
       </View>
 
       <View style={styles.section}>
@@ -374,7 +495,7 @@ function SettlementForm({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Change the paid date"
-          disabled={submitting}
+          disabled={submitting || checkingUpi}
           onPress={() => setShowDatePicker(true)}
           style={({ pressed }) => [styles.dateButton, pressed && styles.pressed]}
         >
@@ -402,7 +523,7 @@ function SettlementForm({
           accessibilityLabel="UTR reference"
           autoCapitalize="characters"
           autoCorrect={false}
-          editable={!submitting}
+          editable={!submitting && !checkingUpi}
           maxLength={64}
           onChangeText={setUtr}
           placeholder="From your UPI app"
@@ -413,7 +534,7 @@ function SettlementForm({
         <Text style={styles.fieldLabel}>Note (optional)</Text>
         <TextInput
           accessibilityLabel="Settlement note"
-          editable={!submitting}
+          editable={!submitting && !checkingUpi}
           maxLength={280}
           onChangeText={setNote}
           placeholder="Part payment for December rent"
@@ -434,11 +555,13 @@ function SettlementForm({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Pay with UPI app"
-              disabled={submitting || savingUpi}
-              onPress={handlePayWithUpi}
+              disabled={submitting || savingUpi || checkingUpi}
+              onPress={() => void handlePayWithUpi()}
               style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
             >
-              <Text style={styles.secondaryButtonText}>Pay with UPI app</Text>
+              <Text style={styles.secondaryButtonText}>
+                {checkingUpi ? 'Checking recipient…' : 'Pay with UPI app'}
+              </Text>
             </Pressable>
             {payeeIsMe ? (
               <>
@@ -447,7 +570,7 @@ function SettlementForm({
                   accessibilityLabel="Your UPI ID"
                   autoCapitalize="none"
                   autoCorrect={false}
-                  editable={!savingUpi && !submitting}
+                  editable={!savingUpi && !submitting && !checkingUpi}
                   onChangeText={setMyUpiInput}
                   placeholder="name@okbank"
                   placeholderTextColor={colors.inkMuted}
@@ -457,7 +580,7 @@ function SettlementForm({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Save my UPI ID"
-                  disabled={savingUpi || submitting}
+                  disabled={savingUpi || submitting || checkingUpi}
                   onPress={() => void handleSaveMyUpiId()}
                   style={({ pressed }) => [
                     styles.secondaryButton,
@@ -480,7 +603,7 @@ function SettlementForm({
               accessibilityLabel="Your UPI ID"
               autoCapitalize="none"
               autoCorrect={false}
-              editable={!savingUpi && !submitting}
+              editable={!savingUpi && !submitting && !checkingUpi}
               onChangeText={setMyUpiInput}
               placeholder="name@okbank"
               placeholderTextColor={colors.inkMuted}
@@ -490,7 +613,7 @@ function SettlementForm({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Save my UPI ID"
-              disabled={savingUpi || submitting}
+              disabled={savingUpi || submitting || checkingUpi}
               onPress={() => void handleSaveMyUpiId()}
               style={({ pressed }) => [
                 styles.secondaryButton,
@@ -517,11 +640,14 @@ function SettlementForm({
           {errorMessage}
         </Text>
       ) : null}
+      {draftSaved && paramsValid ? (
+        <Text style={styles.mutedText}>Draft saved on this device</Text>
+      ) : null}
 
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Record payment"
-        disabled={submitting}
+        disabled={submitting || checkingUpi}
         onPress={() => void handleRecord()}
         style={({ pressed }) => [
           styles.primaryButton,
@@ -534,7 +660,7 @@ function SettlementForm({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Cancel and go back"
-        disabled={submitting}
+        disabled={submitting || checkingUpi}
         hitSlop={8}
         onPress={() => goHome(router)}
         style={styles.linkButton}
