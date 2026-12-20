@@ -19,13 +19,14 @@ export function KaesuBrand({
   textStyle?: StyleProp<TextStyle>;
 }) {
   return (
-    <View accessibilityLabel="Kaesu" accessible style={[styles.container, style]}>
+    <View style={[styles.container, style]}>
       <Image
         accessible={false}
+        importantForAccessibility="no"
         source={require<ImageSourcePropType>('../../assets/images/icon.png')}
         style={styles.mark}
       />
-      <Text accessible={false} style={[styles.wordmark, textStyle]}>
+      <Text importantForAccessibility="yes" style={[styles.wordmark, textStyle]}>
         Kaesu
       </Text>
     </View>
