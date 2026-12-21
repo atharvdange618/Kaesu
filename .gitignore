@@ -51,3 +51,6 @@ example
 # release keystore (local APK signing)
 keystore/
 *.keystore
+
+# HyperFrames launch video output
+brag-output/
