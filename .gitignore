@@ -54,3 +54,6 @@ keystore/
 
 # HyperFrames launch video output
 brag-output/
+
+# launch posts stay local
+social-posts.md
