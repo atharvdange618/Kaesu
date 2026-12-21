@@ -232,7 +232,7 @@ Locked product decisions, 2026-12-14. Format follows Tabi's `docs/decisions.md`.
 **Date:** 2026-12-18 · **Status:** Accepted
 
 **Context.** The public site in `site/` is deployed on Vercel, and the app, README and package metadata had no single canonical address to point people at. A preview deployment URL changes with project settings and reads as a draft.
-**Decision.** `https://kaesu.atharvdange.com` is the official website. Every surface that links to Kaesu's website uses it: the README, `package.json`'s `homepage`, the app's Profile About card and the sign-in footer (via `src/constants/links.ts`), and the site's canonical, Open Graph and Twitter card tags with `site/assets/og-image.png` as the preview image.
+**Decision.** `https://kaesu.atharvdange.com` is the official website. Every surface that links to Kaesu's website uses it: the README, `package.json`'s `homepage`, the app's Profile About card and the sign-in footer (via `src/constants/links.ts`), and the site's canonical, Open Graph and Twitter card tags with `site/assets/og-image.webp` as the preview image.
 **Rejected.** The `vercel.app` deployment URL as the public link; it is an implementation detail, not the product address.
 **Consequences.** The domain lives in one app constant and one site canonical tag per page. Changing the domain means updating both, plus the package metadata and README.
 

@@ -8,7 +8,7 @@ Kaesu is an Android app built for flatmates and friend groups who cover bills fo
 
 Website: **[kaesu.atharvdange.com](https://kaesu.atharvdange.com)**
 
-![Kaesu landing page with the headline "Who owes whom, always current." and a sample Flat 402 ledger](site/assets/og-image.png)
+![Kaesu landing page with the headline "Who owes whom, always current." and a sample Flat 402 ledger](site/assets/og-image.webp)
 
 ## Get the app
 
