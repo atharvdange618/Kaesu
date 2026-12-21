@@ -664,6 +664,10 @@ footer {
     font-size: 13px;
   }
 
+  .nav nav a.keep:not(.navbtn) {
+    padding: 9px 2px;
+  }
+
   .hero {
     padding-top: calc(48px + var(--nav-height));
     padding-right: 24px;
@@ -720,6 +724,20 @@ footer {
 
   .doc h2 {
     font-size: 23px;
+  }
+}
+
+@media (max-width: 380px) {
+  .nav .wrap {
+    padding-inline: 16px;
+  }
+
+  .nav .brand img {
+    height: 30px;
+  }
+
+  .nav nav {
+    gap: 4px;
   }
 }
 

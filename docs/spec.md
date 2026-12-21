@@ -1,6 +1,6 @@
 # Kaesu product spec
 
-**Date:** 2026-12-14 · **Status:** V1 built, API hosted. The API runs at https://kaesu-api.atharvdange.com and the official website is https://kaesu.atharvdange.com. Decisions with rationale live in `docs/decisions.md` (D-001 to D-026). This spec states what the product does.
+**Date:** 2026-12-21 · **Status:** [v1.0.0 released for Android](https://github.com/atharvdange618/Kaesu/releases/tag/v1.0.0). The API runs at https://kaesu-api.atharvdange.com and the official website is https://kaesu.atharvdange.com. Decisions with rationale live in `docs/decisions.md` (D-001 to D-026). This spec states what the product does.
 
 ## Idea
 
@@ -15,6 +15,8 @@ Groups of friends and housemates, 2 people up to 6 or more. The design must not 
 ## The ledger
 
 One ledger per home or friend group. Not one ledger per pair of people: a shared bill spanning three or more members has no pair ledger to live in. Clean per-relationship history comes from filtering the feed by person, not from splitting the data.
+
+Active members can share an invitation containing the ledger name and an HTTPS link at `https://kaesu.atharvdange.com/join/<code>`. Android App Links open the join screen with the code ready to accept. If the app is not installed, the website offers a download and displays the code. Invitations expire after seven days or when revoked. Accepting an invite requires sign-in and confirmation.
 
 Each expense records: who paid, the amount, who shares it (chosen by the payer at entry time; this choice is the most important step in the flow), category, the date it happened, a note, and who logged it and when. Three shapes cover the roommate cases with the same record:
 
@@ -43,7 +45,7 @@ Rent, internet, the maid, and similar bills repeat monthly. Templates support tw
 
 ## Activity log and notifications
 
-Every member can add, edit, and delete any entry. In exchange, the ledger keeps an append-only activity feed interleaved with expenses and settlements: who added, edited, or deleted what, and when. Edits record old value to new value. Deletes record a full snapshot of the removed entry, so the log stays honest even though the entry is gone from balances.
+Active members can add, edit, and delete expenses and settlements. Former members can record, edit, or delete settlements they are part of. The ledger keeps an append-only activity feed interleaved with expenses and settlements: who added, edited, or deleted what, and when. Edits record old value to new value. Deletes record a full snapshot of the removed entry, and the entry is removed from balances.
 
 Notifications target the people an entry touches: participants and the payer hear about adds, edits, deletes, settlements, and recurring bills that involve them. Activity between other people stays in the feed without pinging the whole group. Each notification names the actor, action, amount, category, note when present, and ledger, so the tap opens with context (D-025).
 
@@ -57,7 +59,7 @@ Design principles, from the Emil Kowalski skill (emil-design-eng): cohesion acro
 
 ## Platform
 
-Android only. No iOS, because there is no Mac in the picture. Expo with EAS cloud builds. Auth is Clerk with Google sign-in plus email code (D-013). Push goes through Expo Notifications server push, delivered by FCM on Android (D-020). The backend is an Express 5 API over SQLite, decided in D-012.
+Android 7.0 and newer. GitHub Releases distributes locally signed APKs for ARM64, x86_64, and universal installs. EAS builds a separate app bundle for the planned Google Play release. Auth is Clerk with Google sign-in plus email code (D-013). Push goes through Expo Notifications server push, delivered by FCM on Android (D-020). The backend is an Express 5 API over SQLite, decided in D-012.
 
 ## V1 scope
 

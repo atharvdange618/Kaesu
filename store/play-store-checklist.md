@@ -5,11 +5,11 @@ Website: https://kaesu.atharvdange.com · Privacy: https://kaesu.atharvdange.com
 
 ## Release artifacts
 
-- [ ] `app.json` has `version` `1.0.0` and `android.versionCode` 1.
+- [x] `app.json` has `version` `1.0.0` and `android.versionCode` 1.
 - [ ] AAB built with `eas build --platform android --profile production` (EAS signs with its own production credentials; the local keystore plugin skips itself on EAS).
-- [ ] GitHub release APKs built with `npm run android:assemble` and `KAESU_KEYSTORE_PASSWORD` set, signed with `keystore/release.keystore` (alias `kaesu`). Attach `app-arm64-v8a-release.apk`, `app-x86_64-release.apk`, and `app-universal-release.apk`.
+- [x] GitHub v1.0.0 release APKs built, signed with `keystore/release.keystore` (alias `kaesu`), and published: `app-arm64-v8a-release.apk`, `app-x86_64-release.apk`, and `app-universal-release.apk`.
 - [ ] Offline backup of `keystore/release.keystore` and its password. The password is not in the repo.
-- [ ] `npm run lint`, `npm run typecheck`, and tests pass in the repo root and in `server/`.
+- [x] App lint, app and server typechecks, and all 195 tests passed in local checks and release CI.
 - [ ] Release APK smoke-tested on an Android device or emulator: sign in, create a ledger, log and edit an expense, settle up, edit and delete a settlement, check notifications and Activity, test predictive back and the loading skeleton.
 
 ## Store listing

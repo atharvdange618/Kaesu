@@ -12,7 +12,9 @@ Website: **[kaesu.atharvdange.com](https://kaesu.atharvdange.com)**
 
 ## Get the app
 
-**[Download the APK](https://github.com/atharvdange618/kaesu/releases)** from the Releases page. Version 1.0.0 runs on Android 7.0 and newer. A Play Store release is planned.
+**[Download Kaesu v1.0.0](https://github.com/atharvdange618/Kaesu/releases/tag/v1.0.0)** from the Releases page. Kaesu runs on Android 7.0 and newer. A Google Play release is planned.
+
+The release includes an ARM64 APK for most Android phones, an x86_64 APK for emulators, and a universal APK.
 
 <p align="center">
   <img src="sign-in-screen.png" alt="Kaesu Android sign-in screen with an example grocery split and Google and email sign-in options" width="300" />
@@ -20,16 +22,16 @@ Website: **[kaesu.atharvdange.com](https://kaesu.atharvdange.com)**
 
 ## Source and license
 
-The source is public so you can read what Kaesu does with your data before you trust it with a rent split. Kaesu is **source available**, not open source: you may audit it and build a copy for yourself, but you may not redistribute it, publish a fork, or use it commercially. Read the [Kaesu Source Available License](LICENSE). Official builds come only from this repository's Releases page and from Google Play.
+The source is public so you can read what Kaesu does with your data before you trust it with a rent split. Kaesu is **source available**, not open source: you may audit it and build a copy for yourself, but you may not redistribute it, publish a fork, or use it commercially. Read the [Kaesu Source Available License](LICENSE). Official builds are currently available on this repository's Releases page.
 
 ## What Kaesu does
 
-- **One ledger per home or group.** Share it with an invite link. A shared bill for three or more people lives in one place, not split across pair ledgers.
+- **One ledger per home or group.** Share a named invitation with a link that opens Kaesu with the invite code ready to accept. A shared bill for three or more people lives in one ledger.
 - **Splits for real life.** Mark who paid, pick who shared it, and split equally or enter exact amounts in paise. The payer does not have to be part of the split. Shares are stored per person, so joining later never changes what an existing member owes.
 - **Balances that settle cleanly.** Kaesu folds expenses and settlements into one net position per person and shows the fewest transfers needed to clear the ledger.
 - **UPI settlements with a confirm step.** Save your UPI ID, open your UPI app with the amount and payee filled in, then confirm what you paid. The payment is recorded only after you confirm it.
 - **Recurring bills.** Rent auto-logs on its day with a fixed amount and participants. Variable bills like electricity send a reminder to the usual payer to enter the amount.
-- **An activity feed you can trust.** Every member can add, edit, or delete an entry. Edits show the old value next to the new one, and deletes keep a full snapshot of what was removed.
+- **An activity feed you can trust.** Active members can add, edit, or delete expenses and settlements. Edits show the old value next to the new one, and deletes keep a full snapshot of what was removed.
 - **Notifications that stay relevant.** Only the payer and the people who shared an entry get notified about it. Activity between other members stays in the feed.
 - **Former members keep their history.** Moving out does not erase a balance. Mark the member former, keep settling, and new members start owing nothing for earlier expenses.
 
@@ -43,15 +45,15 @@ Currency is INR only, stored as integer paise everywhere. Kaesu records settleme
 
 ## Tech stack
 
-| Layer    | Choice                                                        |
-| -------- | ------------------------------------------------------------- |
-| App      | Expo SDK 58, React Native, expo-router, TypeScript            |
-| Auth     | Clerk with Google sign-in and email codes                     |
-| API      | Node.js 22, Express 5, Zod, TypeScript                        |
-| Database | SQLite through Drizzle ORM and better-sqlite3, single process |
-| Push     | Expo Notifications delivered by FCM on Android                |
-| Tests    | Vitest for app logic and API routes                           |
-| Hosting  | Docker compose for the API, EAS Build for Android releases    |
+| Layer    | Choice                                                                       |
+| -------- | ---------------------------------------------------------------------------- |
+| App      | Expo SDK 58, React Native, expo-router, TypeScript                           |
+| Auth     | Clerk with Google sign-in and email codes                                    |
+| API      | Node.js 22, Express 5, Zod, TypeScript                                       |
+| Database | SQLite through Drizzle ORM and better-sqlite3, single process                |
+| Push     | Expo Notifications delivered by FCM on Android                               |
+| Tests    | Vitest for app logic and API routes                                          |
+| Hosting  | Docker Compose for the API, Vercel for the website, GitHub Releases for APKs |
 
 The ledger math lives in `shared/` and runs in both the app and the API, so the client and server agree on every split and transfer.
 
@@ -112,9 +114,13 @@ site/           Official website (kaesu.atharvdange.com), deployed on Vercel
 
 ## Documentation
 
+- [Changelog](CHANGES.md)
 - [`docs/spec.md`](docs/spec.md): what Kaesu does and what stays out of v1
 - [`docs/decisions.md`](docs/decisions.md): every locked product and architecture decision with its rationale
 - [`designs/preview.png`](designs/preview.png): screen direction and the Matcha Milk palette
+- [Privacy Policy](https://kaesu.atharvdange.com/privacy)
+- [Terms of Service](https://kaesu.atharvdange.com/terms)
+- [Delete Your Data](https://kaesu.atharvdange.com/delete-data)
 
 ## Author
 
