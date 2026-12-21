@@ -16,6 +16,8 @@ import {
   notifyExpenseDeleted,
   notifyExpenseUpdated,
   notifySettlementCreated,
+  notifySettlementDeleted,
+  notifySettlementUpdated,
   settlementRecipientIds,
 } from '../src/services/notifications.js';
 
@@ -235,6 +237,58 @@ describe('targeted push notifications', () => {
         channelId: 'default',
         data: {
           kind: 'settlement_created',
+          ledgerId: LEDGER_ID,
+          settlementId: 'settlement-1',
+        },
+      },
+    ]);
+  });
+
+  it('notifies both old and new sides when a settlement is edited', async () => {
+    vi.stubGlobal('fetch', fetchMock);
+    const before = settlementSnapshot();
+    const after = settlementSnapshot({
+      fromUserId: 'user3',
+      toUserId: 'user1',
+      amountPaise: 45000,
+      note: 'full share',
+    });
+
+    expect(await notifySettlementUpdated(opened.db, { actorId: 'user1', before, after })).toBe(2);
+
+    const recipients = sent()
+      .map((message) => message.to)
+      .sort();
+    expect(recipients).toEqual(['ExpoPushToken[user2-device]', 'ExpoPushToken[user3-device]']);
+    expect(sent().every((message) => message.title === 'Atharv updated a settlement')).toBe(true);
+    expect(sent().every((message) => message.body === '₹300 → ₹450 in Flat 402 · full share')).toBe(
+      true,
+    );
+    expect(sent()[0]?.data).toEqual({
+      kind: 'settlement_updated',
+      ledgerId: LEDGER_ID,
+      settlementId: 'settlement-1',
+    });
+  });
+
+  it('notifies the other side when a settlement is deleted', async () => {
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(
+      await notifySettlementDeleted(opened.db, {
+        actorId: 'user2',
+        snapshot: settlementSnapshot(),
+      }),
+    ).toBe(1);
+    expect(sent()).toEqual([
+      {
+        to: 'ExpoPushToken[user1-device]',
+        title: 'Meera deleted a settlement',
+        body: '₹300 in Flat 402 · rent share',
+        sound: 'default',
+        channelId: 'default',
+        data: {
+          kind: 'settlement_deleted',
           ledgerId: LEDGER_ID,
           settlementId: 'settlement-1',
         },

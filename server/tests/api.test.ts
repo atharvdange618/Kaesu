@@ -353,6 +353,236 @@ describe('kaesu server api', () => {
     expect(settlements[0]?.note).toBe('part rent');
   });
 
+  it('edits and deletes a settlement with old-to-new activity and balance updates', async () => {
+    const created = await request('POST', `/ledgers/${ledgerId}/settlements`, 'tok-user2', {
+      fromUserId: 'user2',
+      toUserId: 'user1',
+      amountPaise: 50000,
+      paidOn: '2026-12-07',
+      note: 'settle edit me',
+    });
+    expect(created.status).toBe(201);
+    const settlementId = (created.json as { id: string }).id;
+
+    const readNet = async (userId: string): Promise<number> => {
+      const balances = await request('GET', `/ledgers/${ledgerId}/balances`, 'tok-user1');
+      const positions = (
+        balances.json as { positions: Array<{ userId: string; netPaise: number }> }
+      ).positions;
+      return positions.find((position) => position.userId === userId)?.netPaise ?? 0;
+    };
+    const readActivity = async (): Promise<
+      Array<{
+        entityId: string;
+        actorId: string;
+        entityType: string;
+        action: string;
+        changes: Record<string, { from: unknown; to: unknown }> | null;
+        snapshot: Record<string, unknown> | null;
+      }>
+    > => {
+      const res = await request('GET', `/ledgers/${ledgerId}/activity`, 'tok-user1');
+      return (res.json as { activity: Array<never> }).activity;
+    };
+
+    const beforeEdit = await readNet('user1');
+    const editBody = {
+      fromUserId: 'user2',
+      toUserId: 'user1',
+      amountPaise: 75000,
+      paidOn: '2026-12-08',
+      note: 'edited settlement',
+      utr: 'UTR999',
+    };
+    expect(
+      (
+        await request(
+          'PUT',
+          `/ledgers/${ledgerId}/settlements/${settlementId}`,
+          'tok-user3',
+          editBody,
+        )
+      ).status,
+    ).toBe(404);
+    const edited = await request(
+      'PUT',
+      `/ledgers/${ledgerId}/settlements/${settlementId}`,
+      'tok-user1',
+      editBody,
+    );
+    expect(edited.status).toBe(200);
+    expect(edited.json).toEqual({ id: settlementId });
+    expect((await readNet('user1')) - beforeEdit).toBe(-25000);
+
+    const updated = (await readActivity()).find(
+      (entry) =>
+        entry.entityType === 'settlement' &&
+        entry.entityId === settlementId &&
+        entry.action === 'updated',
+    );
+    expect(updated?.actorId).toBe('user1');
+    expect(updated?.changes).toEqual({
+      amountPaise: { from: 50000, to: 75000 },
+      paidOn: { from: '2026-12-07', to: '2026-12-08' },
+      note: { from: 'settle edit me', to: 'edited settlement' },
+      utr: { from: null, to: 'UTR999' },
+    });
+    expect(updated?.snapshot?.amountPaise).toBe(75000);
+    expect(updated?.snapshot?.utr).toBe('UTR999');
+
+    // Saving identical fields succeeds without adding another activity row.
+    const unchanged = await request(
+      'PUT',
+      `/ledgers/${ledgerId}/settlements/${settlementId}`,
+      'tok-user1',
+      editBody,
+    );
+    expect(unchanged.status).toBe(200);
+    expect(
+      (await readActivity()).filter(
+        (entry) => entry.entityId === settlementId && entry.action === 'updated',
+      ),
+    ).toHaveLength(1);
+
+    const beforeDelete = await readNet('user1');
+    expect(
+      (await request('DELETE', `/ledgers/${ledgerId}/settlements/${settlementId}`, 'tok-user3'))
+        .status,
+    ).toBe(404);
+    const deleted = await request(
+      'DELETE',
+      `/ledgers/${ledgerId}/settlements/${settlementId}`,
+      'tok-user2',
+    );
+    expect(deleted.status).toBe(200);
+    expect(deleted.json).toEqual({ id: settlementId });
+    expect((await readNet('user1')) - beforeDelete).toBe(75000);
+
+    const deletedEntry = (await readActivity()).find(
+      (entry) =>
+        entry.entityType === 'settlement' &&
+        entry.entityId === settlementId &&
+        entry.action === 'deleted',
+    );
+    expect(deletedEntry?.actorId).toBe('user2');
+    expect(deletedEntry?.snapshot?.amountPaise).toBe(75000);
+    expect(deletedEntry?.snapshot?.note).toBe('edited settlement');
+
+    const listed = await request('GET', `/ledgers/${ledgerId}/settlements`, 'tok-user1');
+    const ids = (listed.json as { settlements: Array<{ id: string }> }).settlements.map(
+      (settlement) => settlement.id,
+    );
+    expect(ids).not.toContain(settlementId);
+    expect(
+      (await request('DELETE', `/ledgers/${ledgerId}/settlements/${settlementId}`, 'tok-user2'))
+        .status,
+    ).toBe(404);
+    expect(
+      (
+        await request(
+          'PUT',
+          `/ledgers/${ledgerId}/settlements/${settlementId}`,
+          'tok-user2',
+          editBody,
+        )
+      ).status,
+    ).toBe(404);
+  });
+
+  it('limits former members to editing or deleting settlements they are part of', async () => {
+    const created = await request('POST', '/ledgers', 'tok-user3', { name: 'Former settle' });
+    expect(created.status).toBe(201);
+    const formerLedgerId = (created.json as { id: string }).id;
+    for (const token of ['tok-user1', 'tok-user2']) {
+      const invite = await request('POST', `/ledgers/${formerLedgerId}/invites`, 'tok-user3');
+      const inviteBody = invite.json as { code: string };
+      expect(
+        (await request('POST', '/invites/accept', token, { code: inviteBody.code })).status,
+      ).toBe(201);
+    }
+    opened.db
+      .update(membershipsTable)
+      .set({ status: 'former' })
+      .where(
+        and(eq(membershipsTable.ledgerId, formerLedgerId), eq(membershipsTable.userId, 'user1')),
+      )
+      .run();
+
+    const own = await request('POST', `/ledgers/${formerLedgerId}/settlements`, 'tok-user1', {
+      fromUserId: 'user1',
+      toUserId: 'user3',
+      amountPaise: 10000,
+      paidOn: '2026-12-09',
+      note: 'my share',
+    });
+    expect(own.status).toBe(201);
+    const ownId = (own.json as { id: string }).id;
+
+    const others = await request('POST', `/ledgers/${formerLedgerId}/settlements`, 'tok-user2', {
+      fromUserId: 'user2',
+      toUserId: 'user3',
+      amountPaise: 20000,
+      paidOn: '2026-12-09',
+      note: 'not theirs',
+    });
+    expect(others.status).toBe(201);
+    const othersId = (others.json as { id: string }).id;
+    const othersBody = {
+      fromUserId: 'user2',
+      toUserId: 'user3',
+      amountPaise: 25000,
+      paidOn: '2026-12-09',
+      note: 'not theirs either',
+    };
+    expect(
+      (
+        await request(
+          'PUT',
+          `/ledgers/${formerLedgerId}/settlements/${othersId}`,
+          'tok-user1',
+          othersBody,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (await request('DELETE', `/ledgers/${formerLedgerId}/settlements/${othersId}`, 'tok-user1'))
+        .status,
+    ).toBe(403);
+
+    const ownBody = {
+      fromUserId: 'user1',
+      toUserId: 'user3',
+      amountPaise: 12000,
+      paidOn: '2026-12-09',
+      note: 'my share edited',
+    };
+    expect(
+      (
+        await request(
+          'PUT',
+          `/ledgers/${formerLedgerId}/settlements/${ownId}`,
+          'tok-user1',
+          ownBody,
+        )
+      ).status,
+    ).toBe(200);
+    // A former member cannot reassign their settlement to other people.
+    expect(
+      (
+        await request('PUT', `/ledgers/${formerLedgerId}/settlements/${ownId}`, 'tok-user1', {
+          fromUserId: 'user2',
+          toUserId: 'user3',
+          amountPaise: 12000,
+          paidOn: '2026-12-09',
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (await request('DELETE', `/ledgers/${formerLedgerId}/settlements/${ownId}`, 'tok-user1'))
+        .status,
+    ).toBe(200);
+  });
+
   it('records exact shares and moves balances by those shares', async () => {
     const readNet = async (userId: string): Promise<number> => {
       const balances = await request('GET', `/ledgers/${ledgerId}/balances`, 'tok-user1');

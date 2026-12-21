@@ -110,6 +110,36 @@ export function diffExpense(
   return Object.keys(changes).length > 0 ? changes : null;
 }
 
+/**
+ * Old-to-new per field between the stored settlement and the edited values.
+ * Returns null when nothing changed, so no-op edits write no activity row.
+ */
+export function diffSettlement(
+  before: SettlementSnapshot,
+  after: {
+    fromUserId: string;
+    toUserId: string;
+    amountPaise: number;
+    paidOn: string;
+    note: string;
+    utr: string | null;
+  },
+): ActivityChanges | null {
+  const changes: ActivityChanges = {};
+  const scalar = (field: string, from: unknown, to: unknown): void => {
+    if (from !== to) {
+      changes[field] = { from, to };
+    }
+  };
+  scalar('fromUserId', before.fromUserId, after.fromUserId);
+  scalar('toUserId', before.toUserId, after.toUserId);
+  scalar('amountPaise', before.amountPaise, after.amountPaise);
+  scalar('paidOn', before.paidOn, after.paidOn);
+  scalar('note', before.note, after.note);
+  scalar('utr', before.utr, after.utr);
+  return Object.keys(changes).length > 0 ? changes : null;
+}
+
 export interface ActivityInsert {
   ledgerId: string;
   actorId: string;

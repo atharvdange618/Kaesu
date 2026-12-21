@@ -180,6 +180,46 @@ export async function notifySettlementCreated(
   });
 }
 
+export async function notifySettlementUpdated(
+  db: Db,
+  input: { actorId: string; before: SettlementSnapshot; after: SettlementSnapshot },
+): Promise<number> {
+  const amountChanged = input.before.amountPaise !== input.after.amountPaise;
+  const amountText = amountChanged
+    ? `${formatPaise(input.before.amountPaise)} → ${formatPaise(input.after.amountPaise)}`
+    : formatPaise(input.after.amountPaise);
+  const base = `${amountText} in ${getLedgerName(db, input.after.ledgerId)}`;
+  const recipients = new Set([
+    ...settlementRecipientIds(input.before, input.actorId),
+    ...settlementRecipientIds(input.after, input.actorId),
+  ]);
+  return sendToUsers(db, [...recipients], {
+    title: `${getUserName(db, input.actorId)} updated a settlement`,
+    body: withNote(base, input.after.note),
+    data: {
+      kind: 'settlement_updated',
+      ledgerId: input.after.ledgerId,
+      settlementId: input.after.id,
+    },
+  });
+}
+
+export async function notifySettlementDeleted(
+  db: Db,
+  input: { actorId: string; snapshot: SettlementSnapshot },
+): Promise<number> {
+  const base = `${formatPaise(input.snapshot.amountPaise)} in ${getLedgerName(db, input.snapshot.ledgerId)}`;
+  return sendToUsers(db, settlementRecipientIds(input.snapshot, input.actorId), {
+    title: `${getUserName(db, input.actorId)} deleted a settlement`,
+    body: withNote(base, input.snapshot.note),
+    data: {
+      kind: 'settlement_deleted',
+      ledgerId: input.snapshot.ledgerId,
+      settlementId: input.snapshot.id,
+    },
+  });
+}
+
 /**
  * Fire-and-forget wrapper for route handlers. A push failure is logged and
  * never fails the action that already succeeded on the server.
