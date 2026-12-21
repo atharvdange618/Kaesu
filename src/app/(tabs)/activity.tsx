@@ -147,7 +147,11 @@ export default function ActivityScreen() {
       settlement,
     })),
     ...allActivity
-      .filter((entry) => entry.entityType === 'expense' && entry.action !== 'created')
+      .filter(
+        (entry) =>
+          (entry.entityType === 'expense' || entry.entityType === 'settlement') &&
+          entry.action !== 'created',
+      )
       .map((entry): TimelineItem => ({
         kind: 'activity',
         date: toDateString(new Date(entry.createdAt)),
@@ -291,6 +295,16 @@ export default function ActivityScreen() {
                     name: item.settlement.ledgerName,
                     accent: (ledgerIndexById.get(item.settlement.ledgerId) ?? 0) % 2 === 0,
                   }}
+                  onPress={
+                    statusByLedgerId.get(item.settlement.ledgerId) === 'active' ||
+                    item.settlement.fromUserId === currentUserId ||
+                    item.settlement.toUserId === currentUserId
+                      ? () =>
+                          router.push(
+                            `/settlements/edit?ledgerId=${encodeURIComponent(item.settlement.ledgerId)}&settlementId=${encodeURIComponent(item.settlement.id)}` as Href,
+                          )
+                      : undefined
+                  }
                 />
               ) : (
                 <ActivityRow

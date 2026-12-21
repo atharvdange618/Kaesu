@@ -13,7 +13,8 @@
     "**/components/ui/**",
     "**/.env*",
     "**/.expo/**",
-    "**/server/**"
+    "**/server/**",
+    "plugins/**"
   ],
   "options": {
     "typeAware": true

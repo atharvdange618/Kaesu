@@ -538,6 +538,45 @@ describe('api client', () => {
     });
   });
 
+  it('updates a settlement by id', async () => {
+    const { client, calls } = makeClient(() => Promise.resolve(jsonResponse(200, { id: 's9' })));
+
+    const updated = await client.updateSettlement('l1', 's9', {
+      fromUserId: 'u2',
+      toUserId: 'u1',
+      amountPaise: 45000,
+      paidOn: '2026-12-15',
+      note: 'full share',
+      utr: 'UTR999',
+    });
+
+    expect(updated).toEqual({ id: 's9' });
+    expect(calls[0]?.url).toBe('http://api.test/ledgers/l1/settlements/s9');
+    expect(calls[0]?.init?.method).toBe('PUT');
+    const rawBody: unknown = calls[0]?.init?.body;
+    if (typeof rawBody !== 'string') {
+      throw new Error('expected a JSON string body');
+    }
+    expect(JSON.parse(rawBody) as unknown).toEqual({
+      fromUserId: 'u2',
+      toUserId: 'u1',
+      amountPaise: 45000,
+      paidOn: '2026-12-15',
+      note: 'full share',
+      utr: 'UTR999',
+    });
+  });
+
+  it('deletes a settlement by id', async () => {
+    const { client, calls } = makeClient(() => Promise.resolve(jsonResponse(200, { id: 's9' })));
+
+    const deleted = await client.deleteSettlement('ledger 1', 'settle 9');
+
+    expect(deleted).toEqual({ id: 's9' });
+    expect(calls[0]?.url).toBe('http://api.test/ledgers/ledger%201/settlements/settle%209');
+    expect(calls[0]?.init?.method).toBe('DELETE');
+  });
+
   it('parses settlements with payer and payee names', async () => {
     const { client, calls } = makeClient(() =>
       Promise.resolve(

@@ -57,7 +57,10 @@
     "lint:strict": "oxlint . --deny-warnings",
     "prepare": "husky",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prebuild:clean": "npx expo prebuild --clean",
+    "android:assemble": "cd android && ./gradlew assembleRelease",
+    "android:bundle": "cd android && ./gradlew bundleRelease"
   },
   "private": true,
   "lint-staged": {

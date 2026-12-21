@@ -7,6 +7,7 @@ import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { KaesuBrand } from '@/components/KaesuBrand';
 import { goHome } from '@/lib/navigation';
+import { parseInviteCode } from '../../../shared/invites';
 
 export default function JoinWithCode() {
   const router = useRouter();
@@ -30,13 +31,13 @@ export default function JoinWithCode() {
   }
 
   const handleContinue = (): void => {
-    const trimmed = code.trim();
-    if (!trimmed) {
-      setErrorMessage('Paste or type the invite code first.');
+    const inviteCode = parseInviteCode(code);
+    if (!inviteCode) {
+      setErrorMessage('Enter a valid Kaesu invite link or code.');
       return;
     }
     setErrorMessage(null);
-    router.push(`/join/${encodeURIComponent(trimmed)}` as Href);
+    router.push(`/join/${encodeURIComponent(inviteCode)}` as Href);
   };
 
   return (
@@ -57,7 +58,7 @@ export default function JoinWithCode() {
           autoCapitalize="none"
           autoCorrect={false}
           onChangeText={setCode}
-          placeholder="Paste the invite code"
+          placeholder="Paste an invite link or code"
           placeholderTextColor={colors.inkMuted}
           style={styles.input}
           value={code}

@@ -13,7 +13,22 @@
     },
     "android": {
       "package": "com.atharvdange618.kaesu",
+      "versionCode": 1,
       "googleServicesFile": "./google-services.json",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "kaesu.atharvdange.com",
+              "pathPrefix": "/join/"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#294431",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -46,7 +61,10 @@
           "color": "#EFCF73",
           "defaultChannel": "default"
         }
-      ]
+      ],
+      "./plugins/withAndroidPackaging",
+      "./plugins/withGradleProperties",
+      "./plugins/withReleaseSigning"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+    <title>Join a ledger on Kaesu</title>
+    <meta name="description" content="Accept an invitation to share expenses on Kaesu." />
+    <meta property="og:title" content="You're invited to join a ledger on Kaesu" />
+    <meta
+      property="og:description"
+      content="Track shared expenses, split bills, and settle up together."
+    />
+    <meta property="og:image" content="https://kaesu.atharvdange.com/assets/og-image.png" />
+    <script src="/join.js" defer></script>
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="/"><img src="/assets/kaesu-lockup.svg" alt="Kaesu home" /></a>
+      </div>
+    </header>
+    <main class="wrap invite-page">
+      <h1>You're invited to join a ledger.</h1>
+      <p class="lead">
+        Track shared expenses, split bills, and settle up with your group on Kaesu.
+      </p>
+      <div id="invite-details" hidden>
+        <p><a id="open-app" class="btn" href="kaesu://join">Open Kaesu</a></p>
+        <p>
+          Don't have Kaesu yet?
+          <a href="https://github.com/atharvdange618/Kaesu/releases">Download it for Android</a>,
+          then return to this invitation.
+        </p>
+        <p>
+          You can also enter this code in Kaesu under <strong>Join with an invite code</strong>.
+        </p>
+        <p class="invite-code" id="invite-code"></p>
+      </div>
+      <p id="invalid-invite" hidden>
+        This invite link is incomplete or invalid. Ask the person who invited you for a new link.
+      </p>
+      <noscript
+        >Open your invitation in the Kaesu Android app or ask the sender for the invite
+        code.</noscript
+      >
+    </main>
+  </body>
+</html>

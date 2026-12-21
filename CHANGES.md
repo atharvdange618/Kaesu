@@ -1,0 +1,24 @@
+# Changelog
+
+## v1.0.0 (December 21, 2026)
+
+**v1.0.0** (Android version code **1**) is the first Kaesu release on GitHub Releases. A Google Play release is planned separately. Kaesu records shared expenses and settlements for roommates and friend groups, in INR integer paise, and always shows who owes whom.
+
+### Features
+
+- **Shared ledgers:** one ledger per home or friend group, with invite links that expire after 7 days and can be revoked. Invitations include the ledger name and an HTTPS link that opens Kaesu with the code ready to accept. Every active member can add, edit, and delete entries.
+- **Expenses:** equal or exact per-person shares, payer outside the split allowed, optional note, happened-on date separate from the logged date, and ten fixed categories.
+- **Balances:** simplified net transfers of at most n - 1 payments, with participant snapshots on every expense so new members owe nothing for earlier bills.
+- **Settlements:** record amount paid, actual paid date, optional UTR and note. Edit or delete a settlement later from Activity, with old-to-new changes and full snapshots kept in the activity feed.
+- **UPI settle flow:** save a UPI ID on Profile, open the preferred UPI app with amount, payee, and note prefilled, then confirm the payment in Kaesu. Kaesu does not move money or verify transfers.
+- **Recurring bills:** fixed templates auto-log on their due day; variable templates remind the usual payer. Fixed and variable templates can be created from the expense form and paused or resumed from Recurring.
+- **Activity feed and push notifications:** aggregate activity across ledgers, old-to-new edit details, deleted-entry snapshots, and targeted notifications for the people an entry touches.
+- **Former members:** mark a member former or leave a ledger; balances carry over and settlements can continue. Color-coded balances use the Matcha Milk palette.
+- **App patterns:** optimistic recurring pauses and member removal, deletable expense undo, local form drafts, retry-safe API requests with idempotency keys, stale-aware refresh, skeleton loading states, an error boundary, and Android predictive back.
+
+### Build and release
+
+- R8 minification and resource shrinking for release builds.
+- Local release APKs are signed with `keystore/release.keystore` (alias `kaesu`) and built for `arm64-v8a` and `x86_64`, with a universal APK, through `npm run android:assemble`.
+- Play Store AAB builds use EAS `production` credentials through `eas build --platform android --profile production`.
+- Site adds a Delete Your Data page at https://kaesu.atharvdange.com/delete-data.

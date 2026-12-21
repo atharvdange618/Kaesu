@@ -10,6 +10,7 @@ import { ApiClientError, createApiClient, newIdempotencyKey, resolveApiBaseUrl }
 import { goHome } from '@/lib/navigation';
 import { useLedgerData } from '@/lib/ledger-data';
 import { acceptInviteAndRefresh } from '@/lib/ledger-actions';
+import { isInviteCode } from '../../../shared/invites';
 
 const apiBaseUrl = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, Platform.OS);
 
@@ -35,11 +36,7 @@ export default function JoinLedger() {
     );
   }
 
-  if (!isSignedIn) {
-    return <Redirect href={{ pathname: '/sign-in', params: { redirect: `/join/${code}` } }} />;
-  }
-
-  if (!code.trim()) {
+  if (!isInviteCode(code)) {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <View style={styles.header}>
@@ -48,7 +45,7 @@ export default function JoinLedger() {
         </View>
         <View style={styles.form}>
           <Text style={styles.bodyText}>
-            This invite link is missing its code. Ask the person who invited you to send the link
+            This invite link has an invalid code. Ask the person who invited you to send the link
             again.
           </Text>
           <Pressable
@@ -64,6 +61,10 @@ export default function JoinLedger() {
     );
   }
 
+  if (!isSignedIn) {
+    return <Redirect href={{ pathname: '/sign-in', params: { redirect: `/join/${code}` } }} />;
+  }
+
   const handleJoin = async (): Promise<void> => {
     setErrorMessage(null);
     setJoining(true);
@@ -71,7 +72,7 @@ export default function JoinLedger() {
       const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
       const key = submitKeyRef.current ?? newIdempotencyKey();
       submitKeyRef.current = key;
-      const ledger = await acceptInviteAndRefresh(client, code.trim(), key, data.forceRefresh);
+      const ledger = await acceptInviteAndRefresh(client, code, key, data.forceRefresh);
       setJoinedName(ledger.name);
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 401) {

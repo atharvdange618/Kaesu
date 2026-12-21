@@ -1,5 +1,5 @@
 import { SymbolView } from 'expo-symbols';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import type { Settlement } from '@/lib/api';
@@ -11,14 +11,16 @@ export function SettlementRow({
   fromLabel,
   toLabel,
   ledgerTag,
+  onPress,
 }: {
   settlement: Settlement;
   fromLabel: string;
   toLabel: string;
   ledgerTag?: LedgerTag;
+  onPress?: () => void;
 }) {
   const note = settlement.note.trim() ? settlement.note : 'Settlement';
-  return (
+  const content = (
     <View style={styles.row}>
       <View style={styles.iconBox}>
         <SymbolView
@@ -55,6 +57,21 @@ export function SettlementRow({
       <Text style={styles.amount}>{formatPaise(settlement.amountPaise)}</Text>
     </View>
   );
+
+  if (!onPress) {
+    return content;
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Edit ${note}`}
+      onPress={onPress}
+      style={({ pressed }) => [pressed && styles.pressedRow]}
+    >
+      {content}
+    </Pressable>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -65,6 +82,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.md,
     paddingVertical: spacing.sm + 2,
+  },
+  pressedRow: {
+    opacity: 0.85,
   },
   grow: {
     flex: 1,

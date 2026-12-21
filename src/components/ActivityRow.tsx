@@ -2,7 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
-import type { ActivityEntry, ExpenseSnapshot } from '@/lib/api';
+import type { ActivityEntry, ExpenseSnapshot, SettlementSnapshot } from '@/lib/api';
 import { labelOfCategory } from '@/lib/categories';
 import { formatDateLabel, formatPaise } from '@/lib/format';
 import type { LedgerTag } from '@/components/ExpenseRow';
@@ -13,6 +13,12 @@ function isExpenseSnapshot(
   return entry.snapshot !== null && 'participants' in entry.snapshot;
 }
 
+function isSettlementSnapshot(
+  entry: ActivityEntry,
+): entry is ActivityEntry & { snapshot: SettlementSnapshot } {
+  return entry.snapshot !== null && 'fromUserId' in entry.snapshot;
+}
+
 function shortNote(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) {
@@ -21,7 +27,7 @@ function shortNote(value: string): string {
   return trimmed.length > 24 ? `${trimmed.slice(0, 24)}…` : trimmed;
 }
 
-function summarizeChanges(entry: ActivityEntry): string {
+function summarizeExpenseChanges(entry: ActivityEntry): string {
   const changes = entry.changes;
   if (!changes) {
     return '';
@@ -62,6 +68,38 @@ function summarizeChanges(entry: ActivityEntry): string {
   return parts.join(' · ');
 }
 
+function summarizeSettlementChanges(entry: ActivityEntry): string {
+  const changes = entry.changes;
+  if (!changes) {
+    return '';
+  }
+  const parts: string[] = [];
+
+  const amount = changes.amountPaise;
+  if (amount && typeof amount.from === 'number' && typeof amount.to === 'number') {
+    parts.push(`${formatPaise(amount.from)} → ${formatPaise(amount.to)}`);
+  }
+  if (changes.fromUserId) {
+    parts.push('payer changed');
+  }
+  if (changes.toUserId) {
+    parts.push('recipient changed');
+  }
+  const paidOn = changes.paidOn;
+  if (paidOn && typeof paidOn.from === 'string' && typeof paidOn.to === 'string') {
+    parts.push(`${formatDateLabel(paidOn.from)} → ${formatDateLabel(paidOn.to)}`);
+  }
+  const note = changes.note;
+  if (note && typeof note.from === 'string' && typeof note.to === 'string') {
+    parts.push(`“${shortNote(note.from)}” → “${shortNote(note.to)}”`);
+  }
+  if (changes.utr) {
+    parts.push('UTR changed');
+  }
+
+  return parts.join(' · ');
+}
+
 export function ActivityRow({
   entry,
   actorLabel,
@@ -71,15 +109,20 @@ export function ActivityRow({
   actorLabel: string;
   ledgerTag?: LedgerTag;
 }) {
-  const snapshot = isExpenseSnapshot(entry) ? entry.snapshot : null;
-  const titleName = snapshot
-    ? snapshot.note.trim() || labelOfCategory(snapshot.category)
-    : 'Expense';
+  const expenseSnapshot = isExpenseSnapshot(entry) ? entry.snapshot : null;
+  const settlementSnapshot = isSettlementSnapshot(entry) ? entry.snapshot : null;
+  const snapshot = expenseSnapshot ?? settlementSnapshot;
+  const titleName = expenseSnapshot
+    ? expenseSnapshot.note.trim() || labelOfCategory(expenseSnapshot.category)
+    : 'settlement';
   const verb = entry.action === 'deleted' ? 'deleted' : 'edited';
-  const meta =
-    entry.action === 'deleted' && snapshot
-      ? `${formatPaise(snapshot.amountPaise)} · ${labelOfCategory(snapshot.category)} · paid by ${snapshot.paidByName}`
-      : summarizeChanges(entry) || 'Expense changed';
+  const meta = settlementSnapshot
+    ? entry.action === 'deleted'
+      ? `${formatPaise(settlementSnapshot.amountPaise)} · ${shortNote(settlementSnapshot.note)}`
+      : summarizeSettlementChanges(entry) || 'Settlement changed'
+    : entry.action === 'deleted' && expenseSnapshot
+      ? `${formatPaise(expenseSnapshot.amountPaise)} · ${labelOfCategory(expenseSnapshot.category)} · paid by ${expenseSnapshot.paidByName}`
+      : summarizeExpenseChanges(entry) || 'Expense changed';
 
   return (
     <View style={styles.row}>
@@ -97,7 +140,9 @@ export function ActivityRow({
       <View style={styles.grow}>
         <View style={styles.noteLine}>
           <Text numberOfLines={1} style={styles.note}>
-            {`${actorLabel} ${verb} ${titleName}`}
+            {expenseSnapshot
+              ? `${actorLabel} ${verb} ${titleName}`
+              : `${actorLabel} ${verb} a settlement`}
           </Text>
           {ledgerTag ? (
             <View

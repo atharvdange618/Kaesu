@@ -47,3 +47,7 @@ example
 # generated native folders
 /ios
 /android
+
+# release keystore (local APK signing)
+keystore/
+*.keystore

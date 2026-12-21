@@ -248,6 +248,12 @@ export interface KaesuApi {
     input: CreateSettlementInput,
     idempotencyKey?: string,
   ): Promise<{ id: string }>;
+  updateSettlement(
+    ledgerId: string,
+    settlementId: string,
+    input: CreateSettlementInput,
+  ): Promise<{ id: string }>;
+  deleteSettlement(ledgerId: string, settlementId: string): Promise<{ id: string }>;
   getSettlements(ledgerId: string): Promise<Settlement[]>;
   getActivity(ledgerId: string): Promise<ActivityEntry[]>;
   listTemplates(ledgerId: string): Promise<RecurringTemplate[]>;
@@ -895,6 +901,27 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
       );
       const record = body as Record<string, unknown>;
       return { id: stringField(record, 'id', 201) };
+    },
+
+    async updateSettlement(
+      ledgerId: string,
+      settlementId: string,
+      input: CreateSettlementInput,
+    ): Promise<{ id: string }> {
+      const path = `/ledgers/${encodeURIComponent(ledgerId)}/settlements/${encodeURIComponent(settlementId)}`;
+      const body = await request(path, {
+        method: 'PUT',
+        body: JSON.stringify(input),
+      });
+      const record = body as Record<string, unknown>;
+      return { id: stringField(record, 'id', 200) };
+    },
+
+    async deleteSettlement(ledgerId: string, settlementId: string): Promise<{ id: string }> {
+      const path = `/ledgers/${encodeURIComponent(ledgerId)}/settlements/${encodeURIComponent(settlementId)}`;
+      const body = await request(path, { method: 'DELETE' });
+      const record = body as Record<string, unknown>;
+      return { id: stringField(record, 'id', 200) };
     },
 
     async getSettlements(ledgerId: string): Promise<Settlement[]> {

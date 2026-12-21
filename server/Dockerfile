@@ -4,6 +4,7 @@ FROM node:22-bookworm-slim AS builder
 WORKDIR /app
 COPY shared/package.json shared/package.json
 COPY shared/ledger.ts shared/ledger.ts
+COPY shared/invites.ts shared/invites.ts
 COPY server/package.json server/package-lock.json server/
 WORKDIR /app/server
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \

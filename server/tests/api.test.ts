@@ -144,6 +144,9 @@ describe('kaesu server api', () => {
     const invite = await request('POST', `/ledgers/${ledgerId}/invites`, 'tok-user1');
     expect(invite.status).toBe(201);
     inviteCode = (invite.json as { code: string }).code;
+    expect((invite.json as { url: string }).url).toBe(
+      `https://kaesu.atharvdange.com/join/${inviteCode}`,
+    );
     // eslint-disable-next-line no-console
     expect(inviteCode.length).toBeGreaterThan(8);
 
@@ -185,7 +188,7 @@ describe('kaesu server api', () => {
       expiresAt: string;
     };
     expect(invite.code).toBe(inviteCode);
-    expect(invite.url).toBe(`kaesu://join/${inviteCode}`);
+    expect(invite.url).toBe(`https://kaesu.atharvdange.com/join/${inviteCode}`);
     expect(invite.createdById).toBe('user1');
     expect(invite.createdByName).toBe('Atharv');
     const ttlMs = Date.parse(invite.expiresAt) - Date.parse(invite.createdAt);

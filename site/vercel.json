@@ -1,1 +1,10 @@
-{ "cleanUrls": true }
+{
+  "cleanUrls": true,
+  "rewrites": [{ "source": "/join/:code", "destination": "/join" }],
+  "headers": [
+    {
+      "source": "/.well-known/assetlinks.json",
+      "headers": [{ "key": "Content-Type", "value": "application/json" }]
+    }
+  ]
+}

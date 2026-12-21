@@ -2,6 +2,7 @@ import { and, desc, eq, isNull } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
 
+import { inviteUrl } from '../../../shared/invites.js';
 import { getUserId } from '../auth/auth.js';
 import type { Db } from '../db/client.js';
 import { invites, ledgers, memberships, templates, users } from '../db/schema.js';
@@ -152,7 +153,7 @@ export function createLedgerRouter(db: Db): Router {
         expiresAt,
       })
       .run();
-    res.status(201).json({ id: inviteId, code, url: `kaesu://join/${code}`, expiresAt });
+    res.status(201).json({ id: inviteId, code, url: inviteUrl(code), expiresAt });
   });
 
   router.get('/:ledgerId/invites', async (req, res) => {
@@ -173,7 +174,7 @@ export function createLedgerRouter(db: Db): Router {
       .where(and(eq(invites.ledgerId, ledgerId), isNull(invites.revokedAt)))
       .orderBy(desc(invites.createdAt))
       .all();
-    const listed = rows.map((row) => ({ ...row, url: `kaesu://join/${row.code}` }));
+    const listed = rows.map((row) => ({ ...row, url: inviteUrl(row.code) }));
     res.json({ invites: listed });
   });
 

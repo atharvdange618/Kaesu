@@ -1,0 +1,74 @@
+# Play Store Pre-Launch Checklist
+
+App: **Kaesu** (`com.atharvdange618.kaesu`) · Version: `1.0.0` (`versionCode` 1)
+Website: https://kaesu.atharvdange.com · Privacy: https://kaesu.atharvdange.com/privacy · Delete data: https://kaesu.atharvdange.com/delete-data
+
+## Release artifacts
+
+- [ ] `app.json` has `version` `1.0.0` and `android.versionCode` 1.
+- [ ] AAB built with `eas build --platform android --profile production` (EAS signs with its own production credentials; the local keystore plugin skips itself on EAS).
+- [ ] GitHub release APKs built with `npm run android:assemble` and `KAESU_KEYSTORE_PASSWORD` set, signed with `keystore/release.keystore` (alias `kaesu`). Attach `app-arm64-v8a-release.apk`, `app-x86_64-release.apk`, and `app-universal-release.apk`.
+- [ ] Offline backup of `keystore/release.keystore` and its password. The password is not in the repo.
+- [ ] `npm run lint`, `npm run typecheck`, and tests pass in the repo root and in `server/`.
+- [ ] Release APK smoke-tested on an Android device or emulator: sign in, create a ledger, log and edit an expense, settle up, edit and delete a settlement, check notifications and Activity, test predictive back and the loading skeleton.
+
+## Store listing
+
+- [ ] App name: `Kaesu` (or `Kaesu: Shared Expenses`, within Play's 30-character title limit).
+- [ ] Short description (80 characters max): `Split shared bills with roommates and always see who owes whom.`
+- [ ] Full description (4,000 characters max): cover shared ledgers, equal and exact splits, INR paise amounts, UPI settle with confirmation, recurring bills, activity feed, targeted notifications, and former members. State that Kaesu records payments and does not move money or verify UPI transfers.
+- [ ] App icon: 512x512 PNG, 32-bit with alpha.
+- [ ] Feature graphic: 1024x500 PNG.
+- [ ] Phone screenshots: at least 2, recommended 4 to 8 at 1080x1920 or similar.
+- [ ] Category: Finance (confirm against Play's current category list).
+- [ ] Contact email: `atharvdange618@gmail.com`.
+- [ ] Privacy policy URL: `https://kaesu.atharvdange.com/privacy`.
+- [ ] Delete data URL: `https://kaesu.atharvdange.com/delete-data`.
+- [ ] Website URL: `https://kaesu.atharvdange.com`.
+
+## Technical requirements
+
+- [ ] Target SDK meets Play's current requirement (the GitHub v1.0.0 APK targets API 36; check the Play AAB and Play Console requirement separately).
+- [ ] Minimum SDK 24 (Android 7.0).
+- [ ] App bundle in AAB format uploaded for Play; APKs are only for GitHub Releases.
+- [ ] R8 minification and resource shrinking on: `android.enableMinifyInReleaseBuilds=true`, `android.enableShrinkResourcesInReleaseBuilds=true`.
+- [ ] Native ABIs in the release build: `arm64-v8a` and `x86_64`; Play generates splits from the AAB, and the local build also emits a universal APK.
+- [ ] Play App Signing enabled (upload key is the EAS production credential, separate from the local GitHub APK keystore).
+- [ ] Add the Google Play app-signing certificate SHA-256 fingerprint to `site/.well-known/assetlinks.json` and verify invitation links on a Play-installed build.
+- [ ] No debug logging in release; release build has no `usesCleartextTraffic` for production API.
+- [ ] `google-services.json` is present for the EAS build (gitignored, allowed through `.easignore`) and `google-services` config points at the Kaesu Firebase project.
+- [ ] EAS `production` environment has `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `EXPO_PUBLIC_API_URL`, and any server secrets needed by the hosted API.
+
+## Content rating
+
+- [ ] Complete the IARC questionnaire. Expected: Everyone, no ads, no in-app purchases, no user-to-user public content (ledgers are invite-only).
+- [ ] Declare that the app tracks financial records entered by users but does not process payments or give financial advice.
+
+## Data safety
+
+Declare what the hosted service actually stores (see `site/privacy.html` and the server schema):
+
+- [ ] **Personal info:** name, email address, user ID (Clerk), and optional UPI ID.
+- [ ] **Financial info:** user-entered expense and settlement amounts, dates, notes, categories, and UTR references. Kaesu does not collect bank or card details.
+- [ ] **App activity / other user content:** ledger names, membership history, recurring bill templates, invite codes, and append-only activity snapshots.
+- [ ] **Device or other IDs:** Expo push token for notifications, only if notifications are allowed.
+- [ ] Not collected: location, contacts, photos, health data, messages, browsing history, advertising ID.
+- [ ] Not used for advertising, tracking, or sold. Review Play's service-provider treatment and declare processors that receive data: Clerk (sign-in), Google (sign-in and Firebase Cloud Messaging delivery), Expo (push delivery), Hostinger (server and SQLite database).
+- [ ] Data encrypted in transit (HTTPS/WSS at the API and site).
+- [ ] Account deletion: users can request deletion by email; shared ledger entries stay with their name removed so other members' balances remain correct. Delete data page covers local and server data.
+- [ ] Data retention: account data stays while the account exists; the activity feed is append-only.
+
+## Release tracks
+
+- [ ] Upload AAB to **Internal testing** first. `eas.json` sets `submit.production.android.track` to `production`, so use Play Console for an internal upload or change the submit profile before running `eas submit`.
+- [ ] Add testers, install from the Play internal link, and test sign-in, invites, expenses, settlements, recurring bills, notifications, and account deletion request flow.
+- [ ] Promote to **Closed testing** with a small group.
+- [ ] Promote to **Production** with a staged rollout (10% then 50% then 100%) and monitor Android vitals after each step.
+- [ ] Publish the GitHub release draft only after the APKs attached to it are tested and the notes match the shipped build.
+
+## Post-launch
+
+- [ ] Watch Play Console Android vitals (crash rate, ANR rate) and reviews. Kaesu has no crash-reporting SDK yet; decide whether to add one before launch, since it needs a dependency and privacy update.
+- [ ] Triage GitHub issues and confirm the hosted API stays healthy.
+- [ ] Keep `CHANGES.md` updated for each release and bump `android.versionCode` before every Play upload.
+- [ ] Tag each release `vX.Y.Z` and keep the tag, GitHub release, and Play listing on the same version.

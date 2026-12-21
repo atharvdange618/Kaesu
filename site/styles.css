@@ -162,6 +162,20 @@ h3 {
   font-size: 15px;
   margin: 8px 0 0;
 }
+.invite-page {
+  max-width: 640px;
+  padding-top: 64px;
+  padding-bottom: 64px;
+}
+.invite-code {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+  font-family: monospace;
+  user-select: all;
+}
 a:focus-visible,
 summary:focus-visible {
   outline: 2px solid var(--accent);

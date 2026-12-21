@@ -11,6 +11,7 @@ import { createApiClient, resolveApiBaseUrl, type LedgerInvite } from '@/lib/api
 import { formatDateLabel, toDateString } from '@/lib/format';
 import { ledgerErrorMessage, useLedgerData } from '@/lib/ledger-data';
 import { goHome } from '@/lib/navigation';
+import { inviteShareMessage } from '../../../shared/invites';
 
 const apiBaseUrl = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, Platform.OS);
 
@@ -132,11 +133,12 @@ function InvitesScreen({
   };
 
   const handleShare = (invite: LedgerInvite): void => {
-    void Share.share({ title: 'Join my Kaesu ledger', message: invite.url }).catch(
-      (error: unknown) => {
-        console.error('Sharing invite failed', error);
-      },
-    );
+    void Share.share({
+      title: 'Join my Kaesu ledger',
+      message: inviteShareMessage(invite.code, ledgerName),
+    }).catch((error: unknown) => {
+      console.error('Sharing invite failed', error);
+    });
   };
 
   const handleRevokeConfirmed = async (): Promise<void> => {
