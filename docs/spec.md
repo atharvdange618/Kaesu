@@ -1,12 +1,14 @@
 # Kaesu product spec
 
-**Date:** 2026-12-21 · **Status:** [v1.0.0 released for Android](https://github.com/atharvdange618/Kaesu/releases/tag/v1.0.0). The API runs at https://kaesu-api.atharvdange.com and the official website is https://kaesu.atharvdange.com. Decisions with rationale live in `docs/decisions.md` (D-001 to D-026). This spec states what the product does.
+> Last updated: 2026-12-22. This spec covers the current source. The [changelog](../CHANGES.md) separates unreleased changes from the [v1.0.0 Android release](https://github.com/atharvdange618/Kaesu/releases/tag/v1.0.0).
+
+The API runs at https://kaesu-api.atharvdange.com and the official website is https://kaesu.atharvdange.com. See the [decisions log](decisions.md) for the rationale.
 
 ## Idea
 
 Long-term roommates and friends pay bills for each other constantly: one person fronts a shared utility bill, groceries land on whoever is at the store, someone covers another person's payment and gets paid back days later. Splitting it all up by hand at month end is tedious and error-prone. Kaesu logs every shared payment as it happens and keeps one running ledger per home or friend group, so the answer to "who owes whom, and how much" is always current and nobody does the math.
 
-The ledger core comes from Tabi's budget service: integer paise arithmetic, a participant snapshot per expense, settlements folded into per-user net positions, and output simplified to at most n - 1 net transfers. That core is proven. Everything around it (recurring bills, UPI settlement, activity log) is new.
+The ledger core comes from Tabi's budget service. It uses integer paise arithmetic, stores a participant snapshot per expense, and folds settlements into net positions with at most n − 1 transfers.
 
 ## Who it is for
 
@@ -17,6 +19,8 @@ Groups of friends and housemates, 2 people up to 6 or more. The design must not 
 One ledger per home or friend group. Not one ledger per pair of people: a shared bill spanning three or more members has no pair ledger to live in. Clean per-relationship history comes from filtering the feed by person, not from splitting the data.
 
 Active members can share an invitation containing the ledger name and an HTTPS link at `https://kaesu.atharvdange.com/join/<code>`. Android App Links open the join screen with the code ready to accept. If the app is not installed, the website offers a download and displays the code. Invitations expire after seven days or when revoked. Accepting an invite requires sign-in and confirmation.
+
+The ledger creator can permanently delete it from the Home drawer. The confirmation names the ledger and explains that deletion removes it and its entries for everyone. Other members can leave and keep their existing balance.
 
 Each expense records: who paid, the amount, who shares it (chosen by the payer at entry time; this choice is the most important step in the flow), category, the date it happened, a note, and who logged it and when. Three shapes cover the roommate cases with the same record:
 
@@ -32,9 +36,11 @@ Every entry carries a "when it happened" date separate from when it was logged, 
 
 ## Balances and settlements
 
-The ledger shows one net figure per pair of people where money is owed, derived from each person's net position. Settling up means recording a payment between two members: amount actually paid, the date it was paid (which can differ from the date it is recorded), an optional UTR reference, and an optional note. Overpayments flip the direction of the net, same as Tabi.
+Kaesu calculates net transfers from the full ledger. Home lists only transfers involving the signed-in member. A ledger-wide settlement can flip the direction of the balance if someone records more than they owe.
 
-Members pay outside Kaesu and record the amount, paid date, optional UTR, and optional note. They can record a ledger-wide settlement from Home or pay their share of a specific expense from its entry details. Both reduce ledger balances. Only payments linked to an expense count toward its paid-share total.
+Members pay outside Kaesu and record the amount, paid date, optional UTR, and optional note. They can record a ledger-wide settlement from Home or record a payment toward their share from the expense details. Both count in balances. A linked payment counts toward that expense's share total. The app counts partial payments and caps their sum at the share amount. The paid-share count excludes the person who originally paid the bill.
+
+Open a payment from the expense to view its amount, date, UTR, note, linked bill, and edit history. An expense removed from the ledger stops counting in balances, while its recorded payments still count. Restoring the expense restores its share progress.
 
 ## Recurring bills
 
@@ -49,11 +55,17 @@ Active members can add, edit, and delete expenses and settlements. Former member
 
 Notifications target the people an entry touches: participants and the payer hear about adds, edits, deletes, settlements, and recurring bills that involve them. Activity between other people stays in the feed without pinging the whole group. Each notification names the actor, action, amount, category, note when present, and ledger, so the tap opens with context (D-025).
 
+Tapping a notification opens Home on the relevant ledger, including when the ledger is already selected or the app opens from a cold start.
+
+## Spending charts
+
+Activity groups shared expenses by category for the selected month. Spending Insights compares group totals with your own recorded shares across all your ledgers for six months. Both use the date the expense happened. Ledger-wide and bill-level repayments stay out of spending totals, so recording a payment does not count the expense twice.
+
 ## Brand and design direction
 
 Name: **Kaesu**. Theme: **Matcha Milk** palette (D-021, superseding D-009). Background `#F3F7EE`, surface `#E7F0DD`, accent `#5B7F43`, butter highlight `#F6D186`, ink `#21301C`. Calm milky greens with near-black green ink for text and amounts. The green accent does double duty in money screens: green already reads as "you are owed", so debt amounts use deepened shades of that green (owed to you) and a warm coral (you owe) for small-text contrast on the pale surfaces.
 
-Screen structure (D-023): three tabs, Home, Activity, and Profile. Home shows the current ledger only, with ledger switching in a drawer opened from the header and no Switch button. Activity aggregates expenses from every joined ledger into one dated timeline with each row tagged by its ledger. Profile holds name, email, UPI ID, and sign out. HTML renders for the structure live in `designs/index.html` section F.
+Kaesu has three tabs (D-023). Home shows the current ledger, and the header drawer switches ledgers. Activity shows a dated timeline across all joined ledgers, with each row tagged by ledger. Profile holds your name, email, sign-out action, and the UPI ID field used by older app versions. Profile accepts single-word names. HTML renders of the original layout live in `designs/index.html` section F.
 
 Design principles, from the Emil Kowalski skill (emil-design-eng): cohesion across name, palette, motion, and copy; unseen details compound; restraint on daily actions. Adding an expense happens hundreds of times, so it gets no animation delay and instant press feedback. Delight is reserved for rare moments, like settling up to zero. Custom ease-out curves, UI motion under 300ms, springs for interruptible gestures, reduced-motion support. The expense entry flow (amount, who paid, who shares, category, date, note, recurring) is the screen that carries the product and gets the most design attention.
 

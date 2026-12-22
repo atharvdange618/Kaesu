@@ -1,6 +1,8 @@
 # Kaesu decisions
 
-Locked product decisions, 2026-12-14. Format follows Tabi's `docs/decisions.md`. The full spec is in `spec.md` in this folder.
+> Last updated: 2026-12-22. Product and architecture decisions, with the rationale for each.
+
+Format follows Tabi's `docs/decisions.md`. See the [product spec](spec.md) for current behavior.
 
 ## D-001: One shared ledger per home, filtered views instead of pair ledgers
 
@@ -58,7 +60,7 @@ Locked product decisions, 2026-12-14. Format follows Tabi's `docs/decisions.md`.
 
 ## D-007: UPI settle through an Android intent, recorded on confirmation
 
-**Date:** 2026-12-14 · **Status:** Accepted
+**Date:** 2026-12-14 · **Status:** Superseded by D-029
 
 **Context.** Paying back through a UPI app with amount and payee prefilled removes typing errors and friction. No consumer deep link can prove a payment completed.
 **Decision.** Members save a UPI ID on their profile. Settle opens the preferred UPI app via `upi://pay` intent with amount, payee, and note prefilled. On return, a confirm sheet (amount editable, paid date, UTR optional, note optional) records the settlement. Nothing records without confirmation.
@@ -244,3 +246,30 @@ Locked product decisions, 2026-12-14. Format follows Tabi's `docs/decisions.md`.
 **Decision.** The repo carries a custom one-page `LICENSE`, the Kaesu Source Available License: read the source for any purpose, build a copy for personal noncommercial use, and nothing beyond that. No redistribution of source or APK, no published fork, no commercial use, no use of the name or logo, with the copyright line kept on every copy. Third-party npm packages keep their own licenses. Patches submitted to the repo carry these same terms. The README calls the repo source available, never open source.
 **Rejected.** PolyForm Noncommercial, the closest standard license: it still lets anyone redistribute a copy and publish a modified fork as long as no money changes hands. MIT and the other OSI licenses allow the exact forking and resale we want to stop, and every OSI approved license must allow redistribution and derivatives, so none of them fits. No license file at all, which leaves no stated terms to point at in a takedown.
 **Consequences.** GitHub shows the license as "Other" instead of a recognized badge, and the full wording lives in `LICENSE`. The repo can never be described as open source with accuracy. A re-hosted APK leaves GitHub through its DMCA form, and this license is the standing behind that claim.
+
+## D-028: A settlement can pay down a specific expense share
+
+**Date:** 2026-12-22 (`617f10a`) · **Status:** Accepted
+
+**Context.** Members wanted to pay bills separately and see who had paid on a shared bill.
+**Decision.** A settlement may link to an expense in the same ledger. The payment goes from a participant to the bill payer. The server allows partial payments and caps their total at the share amount. Home continues to show ledger-wide net transfers involving the signed-in member.
+**Rejected.** Showing only a settled badge on net transfers. A net transfer can cover several bills.
+**Consequences.** Linked and ledger-wide payments both count in balances. Only linked payments update a bill's share progress. Migration `0008_settlement_expense_link` adds the optional expense reference to settlements. Existing settlements keep their ledger-wide meaning.
+
+## D-029: Members pay outside Kaesu
+
+**Date:** 2026-12-22 (`617f10a`) · **Status:** Accepted, supersedes D-007
+
+**Context.** A user reported that their UPI app declined a payment opened from Kaesu.
+**Decision.** Remove the payment launch step. Members use their preferred payment method and record the amount, date, optional UTR, and note in Kaesu.
+**Rejected.** Adding a phone-number payment link. It would still depend on the payment app accepting the launch.
+**Consequences.** Settlements remain self-reported. Saved UPI IDs remain available to older builds.
+
+## D-030: Only the creator can permanently delete a ledger
+
+**Date:** 2026-12-22 (`617f10a`) · **Status:** Accepted
+
+**Context.** Members wanted to remove ledgers they created by mistake or for testing.
+**Decision.** The server checks the creator before deleting the ledger. The app asks for confirmation and explains what will disappear for all members.
+**Rejected.** Letting any member delete a shared ledger.
+**Consequences.** Deleting a ledger removes its entries and shared history. Members can still leave a ledger and retain their existing balance.

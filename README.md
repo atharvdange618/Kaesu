@@ -26,22 +26,26 @@ The source is public so you can read what Kaesu does with your data before you t
 
 ## What Kaesu does
 
+These features describe the current source. See the [changelog](CHANGES.md) for what is in the downloadable release.
+
 - **One ledger per home or group.** Share a named invitation with a link that opens Kaesu with the invite code ready to accept. A shared bill for three or more people lives in one ledger.
 - **Splits for real life.** Mark who paid, pick who shared it, and split equally or enter exact amounts in paise. The payer does not have to be part of the split. Shares are stored per person, so joining later never changes what an existing member owes.
-- **Balances that settle cleanly.** Kaesu folds expenses and settlements into one net position per person and shows the fewest transfers needed to clear the ledger.
-- **Record repayments.** Record a ledger-wide settlement or a payment toward a specific expense. Entry details show each participant’s share and which shares are paid.
+- **See your transfers.** Home shows only the transfers you send or receive. Kaesu calculates them from the whole ledger.
+- **Record repayments.** Record a ledger-wide settlement from Home or a payment toward one bill from its expense details. Expense details show each share and how many are paid. Settlement details show the payment and any linked bill. Both screens show edit history.
+- **See where the money went.** Activity breaks down shared spending by category for the selected month. Spending insights compares your share with group spending over six months.
 - **Recurring bills.** Rent auto-logs on its day with a fixed amount and participants. Variable bills like electricity send a reminder to the usual payer to enter the amount.
 - **An activity feed you can trust.** Active members can add, edit, or delete expenses and settlements. Edits show the old value next to the new one, and deletes keep a full snapshot of what was removed.
 - **Notifications that stay relevant.** Only the payer and the people who shared an entry get notified about it. Activity between other members stays in the feed.
 - **Former members keep their history.** Moving out does not erase a balance. Mark the member former, keep settling, and new members start owing nothing for earlier expenses.
+- **Delete a ledger you created.** Open the ledger drawer and tap **Delete ledger**. The confirmation explains what will be removed for everyone before you proceed.
 
-Currency is INR only, stored as integer paise everywhere. Kaesu records settlements; it does not process payments or verify that a UPI transfer happened.
+Currency is INR only, stored as integer paise everywhere. You make payments outside Kaesu and record them yourself.
 
 ## How a shared bill moves through Kaesu
 
 1. **Log the expense.** Amount, who paid, who shared it, category, the date it happened, and an optional note. Every entry keeps both the date it happened and when it was recorded, so backfilled bills land in the right month.
-2. **Balances update.** Each person's net position changes and the ledger shows one figure per pair that owes money.
-3. **Settle up.** Open the UPI intent with the amount and payee prefilled. When you return, confirm the payment with the date, an optional UTR, and a note. The settlement updates the balances and appears in the feed.
+2. **Balances update.** Home shows any net transfer you send or receive. Open the expense to see who shared it and which shares are paid.
+3. **Settle up.** Pay outside Kaesu. Record the amount and date from Home, or open the expense to record a payment toward that bill. You can add a UTR and a note.
 
 ## Tech stack
 

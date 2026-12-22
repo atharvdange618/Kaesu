@@ -1,5 +1,7 @@
 # App patterns fixes plan
 
+> The UPI intent work below describes the December 20 plan. [D-029](decisions.md#d-029-members-pay-outside-kaesu) records the later decision to remove payment links.
+
 Date: 2026-12-20
 Skill: `app-patterns` (audit in chat, Atharv picked "Fix all fails")
 Status: saved before any code edit, so a fresh session can resume from this file alone.

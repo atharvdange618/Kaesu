@@ -10,13 +10,14 @@ Website: https://kaesu.atharvdange.com · Privacy: https://kaesu.atharvdange.com
 - [x] GitHub v1.0.0 release APKs built, signed with `keystore/release.keystore` (alias `kaesu`), and published: `app-arm64-v8a-release.apk`, `app-x86_64-release.apk`, and `app-universal-release.apk`.
 - [ ] Offline backup of `keystore/release.keystore` and its password. The password is not in the repo.
 - [x] App lint, app and server typechecks, and all 195 tests passed in local checks and release CI.
-- [ ] Release APK smoke-tested on an Android device or emulator: sign in, create a ledger, log and edit an expense, settle up, edit and delete a settlement, check notifications and Activity, test predictive back and the loading skeleton.
+- [ ] Release APK smoke-tested on Android: save a single-word profile name, open a ledger from a cold-start notification, record a payment against a bill, check paid-share counts and spending charts, and delete a disposable ledger as its creator.
+- [ ] API rollout applies migration `0008_settlement_expense_link` before distributing a build that records payments against expenses.
 
 ## Store listing
 
 - [ ] App name: `Kaesu` (or `Kaesu: Shared Expenses`, within Play's 30-character title limit).
 - [ ] Short description (80 characters max): `Split shared bills with roommates and always see who owes whom.`
-- [ ] Full description (4,000 characters max): cover shared ledgers, equal and exact splits, INR paise amounts, UPI settle with confirmation, recurring bills, activity feed, targeted notifications, and former members. State that Kaesu records payments and does not move money or verify UPI transfers.
+- [ ] Full description (4,000 characters max): cover shared ledgers, equal and exact splits, INR balances, bill-level repayments, entry history, spending charts, recurring bills, targeted notifications, and former members. Explain that members pay outside Kaesu and record their own payments.
 - [ ] App icon: 512x512 PNG, 32-bit with alpha.
 - [ ] Feature graphic: 1024x500 PNG.
 - [ ] Phone screenshots: at least 2, recommended 4 to 8 at 1080x1920 or similar.
