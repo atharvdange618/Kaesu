@@ -141,6 +141,8 @@ export const settlements = sqliteTable(
     paidOn: text('paid_on').notNull(), // YYYY-MM-DD, decision D-005
     note: text('note').notNull().default(''),
     utr: text('utr'),
+    /** When set, this payment covers that expense's share for `fromUserId` (D-028). */
+    expenseId: text('expense_id').references(() => expenses.id, { onDelete: 'set null' }),
     recordedById: text('recorded_by_id')
       .notNull()
       .references(() => users.id),
@@ -149,6 +151,7 @@ export const settlements = sqliteTable(
   },
   (table) => [
     index('settlements_ledger_idx').on(table.ledgerId, table.paidOn),
+    index('settlements_expense_idx').on(table.expenseId),
     check('settlements_amount_check', sql`${table.amountPaise} > 0`),
     check('settlements_parties_check', sql`${table.fromUserId} <> ${table.toUserId}`),
   ],

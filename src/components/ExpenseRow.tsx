@@ -28,6 +28,7 @@ export function ExpenseRow({
   expense,
   payerLabel,
   sharingLabel,
+  progressLabel,
   variant,
   ledgerTag,
   onPress,
@@ -35,6 +36,8 @@ export function ExpenseRow({
   expense: Expense;
   payerLabel: string;
   sharingLabel: string;
+  /** Example: "1 of 2 paid". Omitted when no other participant owes a share. */
+  progressLabel?: string | null;
   variant: 'dated' | 'activity';
   ledgerTag?: LedgerTag;
   onPress?: () => void;
@@ -75,6 +78,7 @@ export function ExpenseRow({
           </View>
           <Text style={styles.meta}>
             {labelOfCategory(expense.category)} · {payerLabel} paid · {sharingLabel}
+            {progressLabel ? ` · ${progressLabel}` : ''}
           </Text>
         </View>
         <Text style={styles.amount}>{formatPaise(expense.amountPaise)}</Text>
@@ -91,6 +95,7 @@ export function ExpenseRow({
           </Text>
           <Text style={styles.meta}>
             Paid by {payerLabel} · {sharingLabel}
+            {progressLabel ? ` · ${progressLabel}` : ''}
           </Text>
         </View>
         <Text style={styles.amount}>{formatPaise(expense.amountPaise)}</Text>
@@ -104,7 +109,7 @@ export function ExpenseRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Edit ${note}`}
+      accessibilityLabel={`Open details for ${note}`}
       onPress={onPress}
       style={({ pressed }) => [pressed && styles.pressedRow]}
     >

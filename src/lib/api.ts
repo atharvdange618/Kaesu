@@ -24,6 +24,7 @@ export interface SyncedUser {
 export interface LedgerSummary {
   id: string;
   name: string;
+  createdById: string | null;
   status: 'active' | 'former';
   memberCount: number;
 }
@@ -96,6 +97,8 @@ export interface Settlement {
   paidOn: string;
   note: string;
   utr: string | null;
+  /** Expense whose share this payment settles, or null for an ordinary payment. */
+  expenseId: string | null;
 }
 
 export interface ExpenseSnapshot {
@@ -119,6 +122,7 @@ export interface SettlementSnapshot {
   paidOn: string;
   note: string;
   utr: string | null;
+  expenseId: string | null;
 }
 
 export interface ActivityChange {
@@ -182,6 +186,8 @@ export interface CreateSettlementInput {
   paidOn: string;
   note: string;
   utr?: string;
+  /** Link this payment to an expense share; null unlinks on edit, undefined keeps it. */
+  expenseId?: string | null;
 }
 
 export interface RecurringTemplate {
@@ -219,6 +225,7 @@ export interface KaesuApi {
   setMyUpiId(upiId: string): Promise<SyncedUser>;
   listLedgers(): Promise<LedgerSummary[]>;
   createLedger(name: string, idempotencyKey?: string): Promise<LedgerDetail>;
+  deleteLedger(ledgerId: string): Promise<{ id: string }>;
   getLedger(ledgerId: string): Promise<{ ledger: LedgerDetail; members: LedgerMember[] }>;
   markMemberFormer(ledgerId: string, memberId: string): Promise<{ userId: string }>;
   getBalances(ledgerId: string): Promise<LedgerBalances>;
@@ -548,6 +555,9 @@ function parseSettlementSnapshot(
     paidOn: stringField(record, 'paidOn', status),
     note: stringField(record, 'note', status),
     utr: nullableStringField(record, 'utr', status),
+    // Older activity rows predate expense links, so a missing field means null.
+    expenseId:
+      record.expenseId === undefined ? null : nullableStringField(record, 'expenseId', status),
   };
 }
 
@@ -714,9 +724,19 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
       return recordsOf(arrayField(record, 'ledgers', 200), 200).map((ledger) => ({
         id: stringField(ledger, 'id', 200),
         name: stringField(ledger, 'name', 200),
+        createdById:
+          ledger.createdById === undefined ? null : nullableStringField(ledger, 'createdById', 200),
         status: membershipStatus(stringField(ledger, 'status', 200), 200),
         memberCount: numberField(ledger, 'memberCount', 200),
       }));
+    },
+
+    async deleteLedger(ledgerId: string): Promise<{ id: string }> {
+      const body = await request(`/ledgers/${encodeURIComponent(ledgerId)}`, {
+        method: 'DELETE',
+      });
+      const record = body as Record<string, unknown>;
+      return { id: stringField(record, 'id', 200) };
     },
 
     async createLedger(name: string, idempotencyKey?: string): Promise<LedgerDetail> {
@@ -938,6 +958,10 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
         paidOn: stringField(settlement, 'paidOn', 200),
         note: stringField(settlement, 'note', 200),
         utr: nullableStringField(settlement, 'utr', 200),
+        expenseId:
+          settlement.expenseId === undefined
+            ? null
+            : nullableStringField(settlement, 'expenseId', 200),
       }));
     },
 

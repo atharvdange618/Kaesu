@@ -97,6 +97,10 @@ function summarizeSettlementChanges(entry: ActivityEntry): string {
     parts.push('UTR changed');
   }
 
+  if (changes.expenseId) {
+    parts.push('linked expense changed');
+  }
+
   return parts.join(' · ');
 }
 

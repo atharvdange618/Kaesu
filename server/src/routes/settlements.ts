@@ -5,7 +5,7 @@ import { z } from 'zod';
 
 import { getUserId } from '../auth/auth.js';
 import type { Db } from '../db/client.js';
-import { activityLog, settlements, users } from '../db/schema.js';
+import { activityLog, expenseParticipants, expenses, settlements, users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { idempotentRoute } from '../lib/idempotency.js';
 import { newId } from '../lib/ids.js';
@@ -35,6 +35,7 @@ const settlementInputSchema = z
     paidOn: dateStringSchema,
     note: z.string().trim().max(280).default(''),
     utr: z.string().trim().min(1).max(64).optional(),
+    expenseId: z.string().trim().min(1).max(64).nullable().optional(),
   })
   .refine((value) => value.fromUserId !== value.toUserId, {
     message: 'fromUserId and toUserId must differ',
@@ -47,6 +48,84 @@ function getSettlementIdParam(req: Request): string {
     throw ApiError.notFound('Settlement not found');
   }
   return value;
+}
+
+/**
+ * A linked payment settles one non-payer share of an expense (D-028). It must
+ * go from a participant to the expense's payer, stay in the same ledger, and
+ * never exceed what is still unpaid for that share.
+ */
+function assertExpenseLink(
+  db: Db,
+  ledgerId: string,
+  link: {
+    expenseId: string;
+    fromUserId: string;
+    toUserId: string;
+    amountPaise: number;
+  },
+  excludeSettlementId?: string,
+): void {
+  const [expense] = db
+    .select({
+      id: expenses.id,
+      paidById: expenses.paidById,
+    })
+    .from(expenses)
+    .where(
+      and(
+        eq(expenses.id, link.expenseId),
+        eq(expenses.ledgerId, ledgerId),
+        isNull(expenses.deletedAt),
+      ),
+    )
+    .limit(1)
+    .all();
+  if (!expense) {
+    throw ApiError.badRequest('That expense could not be found in this ledger.');
+  }
+  if (link.toUserId !== expense.paidById) {
+    throw ApiError.badRequest('A linked payment must go to the person who paid that expense.');
+  }
+  const [participant] = db
+    .select({ sharePaise: expenseParticipants.sharePaise })
+    .from(expenseParticipants)
+    .where(
+      and(
+        eq(expenseParticipants.expenseId, expense.id),
+        eq(expenseParticipants.userId, link.fromUserId),
+      ),
+    )
+    .limit(1)
+    .all();
+  if (!participant) {
+    throw ApiError.badRequest('Only someone who shares that expense can mark it paid.');
+  }
+  if (link.fromUserId === expense.paidById) {
+    throw ApiError.badRequest('The payer already covers their own share.');
+  }
+  const shareRows = db
+    .select({
+      id: settlements.id,
+      fromUserId: settlements.fromUserId,
+      amountPaise: settlements.amountPaise,
+    })
+    .from(settlements)
+    .where(and(eq(settlements.expenseId, expense.id), isNull(settlements.deletedAt)))
+    .all();
+  const paidForShare = shareRows
+    .filter(
+      (settlement) =>
+        settlement.id !== excludeSettlementId && settlement.fromUserId === link.fromUserId,
+    )
+    .reduce((sum, settlement) => sum + settlement.amountPaise, 0);
+  const remainingPaise = participant.sharePaise - paidForShare;
+  if (remainingPaise <= 0) {
+    throw ApiError.badRequest('That share is already paid off.');
+  }
+  if (link.amountPaise > remainingPaise) {
+    throw ApiError.badRequest('That is more than the unpaid share for this expense.');
+  }
 }
 
 function loadSettlementSnapshot(
@@ -78,6 +157,7 @@ function loadSettlementSnapshot(
     paidOn: settlement.paidOn,
     note: settlement.note,
     utr: settlement.utr,
+    expenseId: settlement.expenseId,
   };
 }
 
@@ -98,6 +178,15 @@ export function createSettlementRouter(db: Db): Router {
         throw new ApiError(403, 'Former members can only record their own settlements');
       }
       assertLedgerMembers(db, ledgerId, [input.fromUserId, input.toUserId]);
+      const expenseId = input.expenseId ?? null;
+      if (expenseId) {
+        assertExpenseLink(db, ledgerId, {
+          expenseId,
+          fromUserId: input.fromUserId,
+          toUserId: input.toUserId,
+          amountPaise: input.amountPaise,
+        });
+      }
 
       const settlementId = newId();
       const utr = input.utr ?? null;
@@ -110,6 +199,7 @@ export function createSettlementRouter(db: Db): Router {
         paidOn: input.paidOn,
         note: input.note,
         utr,
+        expenseId,
       };
       db.transaction((tx) => {
         tx.insert(settlements)
@@ -122,6 +212,7 @@ export function createSettlementRouter(db: Db): Router {
             paidOn: input.paidOn,
             note: input.note,
             utr,
+            expenseId,
             recordedById: userId,
           })
           .run();
@@ -169,6 +260,22 @@ export function createSettlementRouter(db: Db): Router {
     }
     assertLedgerMembers(db, ledgerId, [input.fromUserId, input.toUserId]);
 
+    // Omitting expenseId on an edit keeps the existing link; explicit null unlinks.
+    const expenseId = input.expenseId === undefined ? before.expenseId : input.expenseId;
+    if (expenseId) {
+      assertExpenseLink(
+        db,
+        ledgerId,
+        {
+          expenseId,
+          fromUserId: input.fromUserId,
+          toUserId: input.toUserId,
+          amountPaise: input.amountPaise,
+        },
+        settlementId,
+      );
+    }
+
     const utr = input.utr ?? null;
     const afterValues = {
       fromUserId: input.fromUserId,
@@ -177,6 +284,7 @@ export function createSettlementRouter(db: Db): Router {
       paidOn: input.paidOn,
       note: input.note,
       utr,
+      expenseId,
     };
     const changes = diffSettlement(before, afterValues);
     if (!changes) {

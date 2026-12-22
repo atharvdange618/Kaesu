@@ -78,6 +78,7 @@ interface LedgerDataContextValue {
   retry: () => void;
   selectLedger: (ledgerId: string) => void;
   createLedger: (name: string) => Promise<void>;
+  deleteLedger: (ledgerId: string) => Promise<void>;
 }
 
 const LedgerDataContext = createContext<LedgerDataContextValue | null>(null);
@@ -279,6 +280,8 @@ export function LedgerDataProvider({ children }: { children: ReactNode }) {
     setSelectedOverride(ledgerId);
     setRefreshError(null);
     setState({ kind: 'loading' });
+    // Reload even when the notification points at the ledger already selected.
+    setAttempt((value) => value + 1);
   }, []);
 
   const createLedger = useCallback(
@@ -288,6 +291,18 @@ export function LedgerDataProvider({ children }: { children: ReactNode }) {
       selectLedger(created.id);
     },
     [getToken, selectLedger],
+  );
+
+  const deleteLedger = useCallback(
+    async (ledgerId: string): Promise<void> => {
+      const client = createApiClient({ baseUrl: apiBaseUrl, getToken });
+      await client.deleteLedger(ledgerId);
+      setSelectedOverride((current) => (current === ledgerId ? null : current));
+      setRefreshError(null);
+      setState({ kind: 'loading' });
+      setAttempt((value) => value + 1);
+    },
+    [getToken],
   );
 
   return (
@@ -301,6 +316,7 @@ export function LedgerDataProvider({ children }: { children: ReactNode }) {
         retry,
         selectLedger,
         createLedger,
+        deleteLedger,
       }}
     >
       {children}

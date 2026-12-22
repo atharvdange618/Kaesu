@@ -29,7 +29,7 @@ The source is public so you can read what Kaesu does with your data before you t
 - **One ledger per home or group.** Share a named invitation with a link that opens Kaesu with the invite code ready to accept. A shared bill for three or more people lives in one ledger.
 - **Splits for real life.** Mark who paid, pick who shared it, and split equally or enter exact amounts in paise. The payer does not have to be part of the split. Shares are stored per person, so joining later never changes what an existing member owes.
 - **Balances that settle cleanly.** Kaesu folds expenses and settlements into one net position per person and shows the fewest transfers needed to clear the ledger.
-- **UPI settlements with a confirm step.** Save your UPI ID, open your UPI app with the amount and payee filled in, then confirm what you paid. The payment is recorded only after you confirm it.
+- **Record repayments.** Record a ledger-wide settlement or a payment toward a specific expense. Entry details show each participant’s share and which shares are paid.
 - **Recurring bills.** Rent auto-logs on its day with a fixed amount and participants. Variable bills like electricity send a reminder to the usual payer to enter the amount.
 - **An activity feed you can trust.** Active members can add, edit, or delete expenses and settlements. Edits show the old value next to the new one, and deletes keep a full snapshot of what was removed.
 - **Notifications that stay relevant.** Only the payer and the people who shared an entry get notified about it. Activity between other members stays in the feed.

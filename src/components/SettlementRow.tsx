@@ -65,7 +65,7 @@ export function SettlementRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Edit ${note}`}
+      accessibilityLabel={`Open details for ${note}`}
       onPress={onPress}
       style={({ pressed }) => [pressed && styles.pressedRow]}
     >

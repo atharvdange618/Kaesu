@@ -80,7 +80,15 @@ describe('api client', () => {
       if (call.url.endsWith('/ledgers')) {
         return Promise.resolve(
           jsonResponse(200, {
-            ledgers: [{ id: 'l1', name: 'Flat 402', status: 'active', memberCount: 2 }],
+            ledgers: [
+              {
+                id: 'l1',
+                name: 'Flat 402',
+                createdById: 'u1',
+                status: 'active',
+                memberCount: 2,
+              },
+            ],
           }),
         );
       }
@@ -119,7 +127,7 @@ describe('api client', () => {
     });
 
     await expect(client.listLedgers()).resolves.toEqual([
-      { id: 'l1', name: 'Flat 402', status: 'active', memberCount: 2 },
+      { id: 'l1', name: 'Flat 402', createdById: 'u1', status: 'active', memberCount: 2 },
     ]);
     const balances = await client.getBalances('l1');
     expect(balances.positions[0]?.netPaise).toBe(500);
@@ -139,6 +147,20 @@ describe('api client', () => {
     );
 
     await expect(client.listLedgers()).rejects.toEqual(new ApiClientError(401, 'Unauthorized'));
+  });
+
+  it('opens a ledger from an older server that omits the creator', async () => {
+    const { client } = makeClient(() =>
+      Promise.resolve(
+        jsonResponse(200, {
+          ledgers: [{ id: 'l1', name: 'Flat 402', status: 'active', memberCount: 2 }],
+        }),
+      ),
+    );
+
+    await expect(client.listLedgers()).resolves.toEqual([
+      { id: 'l1', name: 'Flat 402', status: 'active', memberCount: 2, createdById: null },
+    ]);
   });
 
   it('falls back to a plain message when the error body is not JSON', async () => {
@@ -538,6 +560,24 @@ describe('api client', () => {
     });
   });
 
+  it('sends an expense link for a share payment', async () => {
+    const { client, calls } = makeClient(() => Promise.resolve(jsonResponse(201, { id: 's10' })));
+
+    await client.createSettlement('l1', {
+      fromUserId: 'u2',
+      toUserId: 'u1',
+      amountPaise: 5000,
+      paidOn: '2026-12-19',
+      note: 'my share',
+      expenseId: 'e1',
+    });
+
+    const rawBody: unknown = calls[0]?.init?.body;
+    expect(typeof rawBody === 'string' ? (JSON.parse(rawBody) as unknown) : null).toMatchObject({
+      expenseId: 'e1',
+    });
+  });
+
   it('updates a settlement by id', async () => {
     const { client, calls } = makeClient(() => Promise.resolve(jsonResponse(200, { id: 's9' })));
 
@@ -613,6 +653,7 @@ describe('api client', () => {
         paidOn: '2026-12-06',
         note: 'part rent',
         utr: 'UTR123456',
+        expenseId: null,
       },
     ]);
     expect(calls[0]?.url).toBe('http://api.test/ledgers/l1/settlements');
@@ -932,9 +973,15 @@ describe('api client', () => {
 
 describe('resolveLedgerSelection', () => {
   const ledgers: LedgerSummary[] = [
-    { id: 'former-1', name: 'Old flat', status: 'former', memberCount: 3 },
-    { id: 'active-1', name: 'Flat 402', status: 'active', memberCount: 4 },
-    { id: 'active-2', name: 'Weekend flat', status: 'active', memberCount: 2 },
+    { id: 'former-1', name: 'Old flat', createdById: 'u1', status: 'former', memberCount: 3 },
+    { id: 'active-1', name: 'Flat 402', createdById: 'u1', status: 'active', memberCount: 4 },
+    {
+      id: 'active-2',
+      name: 'Weekend flat',
+      createdById: 'u2',
+      status: 'active',
+      memberCount: 2,
+    },
   ];
 
   it('keeps the stored ledger, even a former one', () => {

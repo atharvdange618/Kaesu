@@ -34,7 +34,7 @@ Every entry carries a "when it happened" date separate from when it was logged, 
 
 The ledger shows one net figure per pair of people where money is owed, derived from each person's net position. Settling up means recording a payment between two members: amount actually paid, the date it was paid (which can differ from the date it is recorded), an optional UTR reference, and an optional note. Overpayments flip the direction of the net, same as Tabi.
 
-Each member can save a UPI ID on their profile. The settle action opens the payer's preferred UPI app through an Android intent with the amount, payee UPI ID, and a note prefilled. When the user returns, a confirm sheet records the settlement: amount paid (prefilled, editable), paid date, UTR optional, note optional. Nothing is recorded unless the user confirms. The app cannot verify that a UPI payment happened, so settlements are self-reported with an audit trail (who recorded what, when, via UPI, UTR if given). Android only, so the intent chooser handles app selection and iOS fallbacks do not exist.
+Members pay outside Kaesu and record the amount, paid date, optional UTR, and optional note. They can record a ledger-wide settlement from Home or pay their share of a specific expense from its entry details. Both reduce ledger balances. Only payments linked to an expense count toward its paid-share total.
 
 ## Recurring bills
 
@@ -63,9 +63,13 @@ Android 7.0 and newer. GitHub Releases distributes locally signed APKs for ARM64
 
 ## V1 scope
 
-In: group ledgers with flexible membership; expense logging with payer-chosen participants; equal or exact paise splits; net balances with simplified transfers; settlements with paid date, note, and optional UTR; UPI intent settle flow with confirm sheet; recurring templates (fixed and variable); append-only activity feed; targeted notifications; former-member balances.
+In: group ledgers with flexible membership and creator-only deletion; expense logging with payer-chosen participants; equal or exact paise splits; net balances with simplified transfers; ledger-wide and expense-specific settlements with paid date, note, and optional UTR; entry details and edit history; shared expense charts; recurring templates (fixed and variable); append-only activity feed; targeted notifications; former-member balances.
 
 Out: personal spending logs; percentage split presets; multiple payers per expense; negative refund expenses; iOS; payment processing or verification; multi-currency (INR assumed).
+
+## Roadmap
+
+- Ledger details screen for a ledger summary and settings.
 
 ## Resolved questions
 

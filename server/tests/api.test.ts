@@ -1652,6 +1652,307 @@ describe('kaesu server api', () => {
     });
   });
 
+  describe('deleting a ledger', () => {
+    it('lets only the creator hard delete the ledger and every entry in it', async () => {
+      const created = await request('POST', '/ledgers', 'tok-user1', { name: 'Delete Me' });
+      expect(created.status).toBe(201);
+      const id = (created.json as { id: string }).id;
+      const invite = await request('POST', `/ledgers/${id}/invites`, 'tok-user1');
+      const code = (invite.json as { code: string }).code;
+      await request('POST', '/invites/accept', 'tok-user2', { code });
+      expect(
+        (
+          await request('POST', `/ledgers/${id}/expenses`, 'tok-user1', {
+            paidById: 'user1',
+            participantIds: ['user1', 'user2'],
+            amountPaise: 50000,
+            category: 'groceries',
+            note: 'kitchen',
+            happenedOn: '2026-12-20',
+          })
+        ).status,
+      ).toBe(201);
+      expect(
+        (
+          await request('POST', `/ledgers/${id}/settlements`, 'tok-user2', {
+            fromUserId: 'user2',
+            toUserId: 'user1',
+            amountPaise: 25000,
+            paidOn: '2026-12-21',
+            note: 'half',
+          })
+        ).status,
+      ).toBe(201);
+      expect(
+        (
+          await request('POST', `/ledgers/${id}/templates`, 'tok-user1', {
+            mode: 'fixed',
+            dueDay: 5,
+            amountPaise: 120000,
+            splitMode: 'equal',
+            paidById: 'user1',
+            category: 'rent',
+            note: 'rent',
+            participantIds: ['user1', 'user2'],
+          })
+        ).status,
+      ).toBe(201);
+
+      const listed = await request('GET', '/ledgers', 'tok-user2');
+      const summary = (
+        listed.json as { ledgers: Array<{ id: string; createdById: string }> }
+      ).ledgers.find((ledger) => ledger.id === id);
+      expect(summary?.createdById).toBe('user1');
+
+      expect((await request('DELETE', `/ledgers/${id}`, 'tok-user2')).status).toBe(403);
+      expect((await request('DELETE', `/ledgers/${id}`, 'tok-user3')).status).toBe(404);
+
+      const deleted = await request('DELETE', `/ledgers/${id}`, 'tok-user1');
+      expect(deleted.status).toBe(200);
+      expect(deleted.json).toEqual({ id });
+      expect((await request('GET', `/ledgers/${id}`, 'tok-user1')).status).toBe(404);
+      expect((await request('GET', `/ledgers/${id}`, 'tok-user2')).status).toBe(404);
+      const after = await request('GET', '/ledgers', 'tok-user2');
+      expect(
+        (after.json as { ledgers: Array<{ id: string }> }).ledgers.some(
+          (ledger) => ledger.id === id,
+        ),
+      ).toBe(false);
+    });
+
+    it('rejects empty and overlong ledger names with friendly messages', async () => {
+      const empty = await request('POST', '/ledgers', 'tok-user1', { name: '   ' });
+      expect(empty.status).toBe(400);
+      expect(empty.json).toEqual({ error: 'Give the ledger a name first.' });
+
+      const long = await request('POST', '/ledgers', 'tok-user1', { name: 'a'.repeat(81) });
+      expect(long.status).toBe(400);
+      expect(long.json).toEqual({ error: 'Keep the ledger name to 80 characters or fewer.' });
+    });
+  });
+
+  describe('bill-level settlement tracking (D-028)', () => {
+    it('caps payments to an expense share and preserves links through delete and restore', async () => {
+      const expenseRes = await request('POST', `/ledgers/${ledgerId}/expenses`, 'tok-user1', {
+        paidById: 'user1',
+        participantIds: ['user1', 'user2'],
+        amountPaise: 10000,
+        category: 'groceries',
+        note: 'tracked bill',
+        happenedOn: '2026-12-18',
+      });
+      expect(expenseRes.status).toBe(201);
+      const expenseId = (expenseRes.json as { id: string }).id;
+
+      const wrongPayee = await request('POST', `/ledgers/${ledgerId}/settlements`, 'tok-user2', {
+        fromUserId: 'user2',
+        toUserId: 'user3',
+        amountPaise: 1000,
+        paidOn: '2026-12-19',
+        note: '',
+        expenseId,
+      });
+      expect(wrongPayee.status).toBe(400);
+
+      const soloExpense = await request('POST', `/ledgers/${ledgerId}/expenses`, 'tok-user1', {
+        paidById: 'user1',
+        participantIds: ['user1'],
+        amountPaise: 5000,
+        category: 'other',
+        note: 'solo bill',
+        happenedOn: '2026-12-18',
+      });
+      const soloExpenseId = (soloExpense.json as { id: string }).id;
+      const nonParticipant = await request(
+        'POST',
+        `/ledgers/${ledgerId}/settlements`,
+        'tok-user2',
+        {
+          fromUserId: 'user2',
+          toUserId: 'user1',
+          amountPaise: 1000,
+          paidOn: '2026-12-19',
+          note: '',
+          expenseId: soloExpenseId,
+        },
+      );
+      expect(nonParticipant.status).toBe(400);
+
+      const partial = await request('POST', `/ledgers/${ledgerId}/settlements`, 'tok-user2', {
+        fromUserId: 'user2',
+        toUserId: 'user1',
+        amountPaise: 3000,
+        paidOn: '2026-12-19',
+        note: 'part one',
+        expenseId,
+      });
+      expect(partial.status).toBe(201);
+      const partialId = (partial.json as { id: string }).id;
+
+      const overpay = await request('POST', `/ledgers/${ledgerId}/settlements`, 'tok-user2', {
+        fromUserId: 'user2',
+        toUserId: 'user1',
+        amountPaise: 2500,
+        paidOn: '2026-12-20',
+        note: 'too much',
+        expenseId,
+      });
+      expect(overpay.status).toBe(400);
+
+      const rest = await request('POST', `/ledgers/${ledgerId}/settlements`, 'tok-user2', {
+        fromUserId: 'user2',
+        toUserId: 'user1',
+        amountPaise: 2000,
+        paidOn: '2026-12-20',
+        note: 'rest',
+        expenseId,
+      });
+      expect(rest.status).toBe(201);
+      const restId = (rest.json as { id: string }).id;
+
+      const afterPaid = await request('POST', `/ledgers/${ledgerId}/settlements`, 'tok-user2', {
+        fromUserId: 'user2',
+        toUserId: 'user1',
+        amountPaise: 1,
+        paidOn: '2026-12-21',
+        note: 'already paid',
+        expenseId,
+      });
+      expect(afterPaid.status).toBe(400);
+
+      // Editing the settlement without expenseId keeps the link; lowering below paid is rejected.
+      const keptLink = await request(
+        'PUT',
+        `/ledgers/${ledgerId}/settlements/${restId}`,
+        'tok-user2',
+        {
+          fromUserId: 'user2',
+          toUserId: 'user1',
+          amountPaise: 2000,
+          paidOn: '2026-12-20',
+          note: 'rest edited',
+        },
+      );
+      expect(keptLink.status).toBe(200);
+      const settlementsAfterEdit = await request(
+        'GET',
+        `/ledgers/${ledgerId}/settlements`,
+        'tok-user2',
+      );
+      const restRow = (
+        settlementsAfterEdit.json as {
+          settlements: Array<{ id: string; expenseId: string | null }>;
+        }
+      ).settlements.find((settlement) => settlement.id === restId);
+      expect(restRow?.expenseId).toBe(expenseId);
+
+      const shrink = await request(
+        'PUT',
+        `/ledgers/${ledgerId}/expenses/${expenseId}`,
+        'tok-user1',
+        {
+          paidById: 'user1',
+          participants: [
+            { userId: 'user1', sharePaise: 7000 },
+            { userId: 'user2', sharePaise: 3000 },
+          ],
+          amountPaise: 10000,
+          category: 'groceries',
+          note: 'tracked bill',
+          happenedOn: '2026-12-18',
+        },
+      );
+      expect(shrink.status).toBe(400);
+
+      const changePayer = await request(
+        'PUT',
+        `/ledgers/${ledgerId}/expenses/${expenseId}`,
+        'tok-user1',
+        {
+          paidById: 'user2',
+          participants: [
+            { userId: 'user1', sharePaise: 5000 },
+            { userId: 'user2', sharePaise: 5000 },
+          ],
+          amountPaise: 10000,
+          category: 'groceries',
+          note: 'tracked bill',
+          happenedOn: '2026-12-18',
+        },
+      );
+      expect(changePayer.status).toBe(400);
+
+      const noteEdit = await request(
+        'PUT',
+        `/ledgers/${ledgerId}/expenses/${expenseId}`,
+        'tok-user1',
+        {
+          paidById: 'user1',
+          participants: [
+            { userId: 'user1', sharePaise: 5000 },
+            { userId: 'user2', sharePaise: 5000 },
+          ],
+          amountPaise: 10000,
+          category: 'groceries',
+          note: 'tracked bill edited',
+          happenedOn: '2026-12-18',
+        },
+      );
+      expect(noteEdit.status).toBe(200);
+
+      // Editing the partial payment upward past the unpaid share is capped.
+      const raisePartial = await request(
+        'PUT',
+        `/ledgers/${ledgerId}/settlements/${partialId}`,
+        'tok-user2',
+        {
+          fromUserId: 'user2',
+          toUserId: 'user1',
+          amountPaise: 5000,
+          paidOn: '2026-12-19',
+          note: 'part one',
+        },
+      );
+      expect(raisePartial.status).toBe(400);
+
+      expect(
+        (await request('DELETE', `/ledgers/${ledgerId}/expenses/${expenseId}`, 'tok-user1')).status,
+      ).toBe(200);
+      const settlementsAfterDelete = await request(
+        'GET',
+        `/ledgers/${ledgerId}/settlements`,
+        'tok-user2',
+      );
+      const linkedAfterDelete = (
+        settlementsAfterDelete.json as {
+          settlements: Array<{ id: string; expenseId: string | null }>;
+        }
+      ).settlements.filter((settlement) => settlement.id === partialId || settlement.id === restId);
+      expect(linkedAfterDelete).toHaveLength(2);
+      expect(linkedAfterDelete.every((settlement) => settlement.expenseId === expenseId)).toBe(
+        true,
+      );
+      expect(
+        (await request('POST', `/ledgers/${ledgerId}/expenses/${expenseId}/restore`, 'tok-user1'))
+          .status,
+      ).toBe(200);
+      const repayAfterRestore = await request(
+        'POST',
+        `/ledgers/${ledgerId}/settlements`,
+        'tok-user2',
+        {
+          fromUserId: 'user2',
+          toUserId: 'user1',
+          amountPaise: 1,
+          paidOn: '2026-12-21',
+          note: '',
+          expenseId,
+        },
+      );
+      expect(repayAfterRestore.status).toBe(400);
+    });
+  });
+
   describe('push token registration', () => {
     const token = 'ExpoPushToken[api-test-device]';
     const rowsForToken = () =>

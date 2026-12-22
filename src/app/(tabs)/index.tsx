@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 
 import { Avatar } from '@/components/Avatar';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ExpenseRow } from '@/components/ExpenseRow';
 import { KaesuBrand } from '@/components/KaesuBrand';
 import { LoadingScreen } from '@/components/LoadingScreen';
@@ -22,6 +23,13 @@ import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { labelOfCategory } from '@/lib/categories';
 import { ledgerErrorMessage, useLedgerData } from '@/lib/ledger-data';
 import { formatPaise, kolkataDayOfMonth } from '@/lib/format';
+import {
+  expenseProgressLabel,
+  trackExpense,
+  transferLabel,
+  transfersForUser,
+} from '@/lib/settlement-tracking';
+import { validateLedgerName } from '@/lib/validation';
 
 const RECENT_LIMIT = 5;
 
@@ -69,6 +77,9 @@ function HomeScreen() {
   const [drawerName, setDrawerName] = useState('');
   const [drawerCreating, setDrawerCreating] = useState(false);
   const [drawerError, setDrawerError] = useState<string | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deletingLedger, setDeletingLedger] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const refreshData = data.refresh;
   const [drawerPan] = useState(() => new Animated.Value(0));
@@ -131,15 +142,15 @@ function HomeScreen() {
   const clerkEmail = user?.primaryEmailAddress?.emailAddress ?? '';
 
   const handleCreateFirstLedger = async (): Promise<void> => {
-    const name = newLedgerName.trim();
-    if (!name) {
-      setCreateFirstError('Give the ledger a name first.');
+    const error = validateLedgerName(newLedgerName);
+    if (error) {
+      setCreateFirstError(error);
       return;
     }
     setCreateFirstError(null);
     setCreatingFirst(true);
     try {
-      await data.createLedger(name);
+      await data.createLedger(newLedgerName.trim());
       setNewLedgerName('');
     } catch (error) {
       setCreateFirstError(ledgerErrorMessage(error));
@@ -149,21 +160,36 @@ function HomeScreen() {
   };
 
   const handleCreateInDrawer = async (): Promise<void> => {
-    const name = drawerName.trim();
-    if (!name) {
-      setDrawerError('Give the ledger a name first.');
+    const error = validateLedgerName(drawerName);
+    if (error) {
+      setDrawerError(error);
       return;
     }
     setDrawerError(null);
     setDrawerCreating(true);
     try {
       setDrawerName('');
-      await data.createLedger(name);
+      await data.createLedger(drawerName.trim());
       setDrawerOpen(false);
     } catch (error) {
       setDrawerError(ledgerErrorMessage(error));
     } finally {
       setDrawerCreating(false);
+    }
+  };
+
+  const handleDeleteLedger = async (ledgerId: string): Promise<void> => {
+    setDeleteError(null);
+    setDeletingLedger(true);
+    try {
+      await data.deleteLedger(ledgerId);
+      setConfirmDeleteOpen(false);
+      setDrawerOpen(false);
+    } catch (error) {
+      setConfirmDeleteOpen(false);
+      setDeleteError(ledgerErrorMessage(error));
+    } finally {
+      setDeletingLedger(false);
     }
   };
 
@@ -279,7 +305,7 @@ function HomeScreen() {
     );
   }
 
-  const { ledger, ledgers, members, balances, expenses, templates } = data.state.data;
+  const { ledger, ledgers, members, balances, expenses, settlements, templates } = data.state.data;
 
   const nameById = new Map(members.map((member) => [member.userId, member.name]));
   const nameOf = (userId: string): string =>
@@ -304,8 +330,9 @@ function HomeScreen() {
         )
       : [];
 
+  const myTransfers = transfersForUser(balances.transfers, currentUserId);
   const largestTransfer = (direction: 'in' | 'out') =>
-    balances.transfers
+    myTransfers
       .filter((transfer) =>
         direction === 'in'
           ? transfer.toUserId === currentUserId
@@ -434,22 +461,19 @@ function HomeScreen() {
 
         <View style={styles.section}>
           <Text style={styles.caption}>Settle up</Text>
-          {balances.transfers.length === 0 ? (
+          {myTransfers.length === 0 ? (
             <View style={styles.card}>
               <Text style={styles.cardText}>
                 {expenses.length === 0
                   ? 'No balances yet. Balances appear once the first expense is logged.'
-                  : 'Nobody owes anybody. All settled up.'}
+                  : 'You have no payments to settle.'}
               </Text>
             </View>
           ) : (
-            balances.transfers.map((transfer) => {
+            myTransfers.map((transfer) => {
               const counterpartyId =
                 transfer.fromUserId === currentUserId ? transfer.toUserId : transfer.fromUserId;
-              const settleLabel =
-                transfer.fromUserId === currentUserId
-                  ? `You pay ${nameOf(transfer.toUserId)}`
-                  : `${nameOf(transfer.fromUserId)} pays ${labelOf(transfer.toUserId)}`;
+              const settleLabel = transferLabel(transfer, currentUserId, nameOf);
               return (
                 <View key={`${transfer.fromUserId}-${transfer.toUserId}`} style={styles.settleRow}>
                   <Avatar name={nameOf(counterpartyId)} />
@@ -493,14 +517,12 @@ function HomeScreen() {
                   expense={expense}
                   payerLabel={payerLabelOf(expense.paidById, expense.paidByName)}
                   sharingLabel={sharingLabel(expense.participantIds.length)}
+                  progressLabel={expenseProgressLabel(trackExpense(expense, settlements))}
                   variant="dated"
-                  onPress={
-                    myStatus === 'active'
-                      ? () =>
-                          router.push(
-                            `/expenses/new?ledgerId=${encodeURIComponent(ledger.id)}&expenseId=${encodeURIComponent(expense.id)}` as Href,
-                          )
-                      : undefined
+                  onPress={() =>
+                    router.push(
+                      `/details?kind=expense&ledgerId=${encodeURIComponent(ledger.id)}&id=${encodeURIComponent(expense.id)}` as Href,
+                    )
                   }
                 />
               ))
@@ -648,6 +670,32 @@ function HomeScreen() {
               </>
             ) : null}
 
+            {ledger.createdById === currentUserId ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Delete ${ledger.name}`}
+                disabled={deletingLedger}
+                onPress={() => {
+                  setDeleteError(null);
+                  setConfirmDeleteOpen(true);
+                }}
+                style={({ pressed }) => [
+                  styles.drawerDeleteRow,
+                  pressed && styles.pressed,
+                  deletingLedger && styles.busyButton,
+                ]}
+              >
+                <Text style={styles.drawerDeleteText}>
+                  {deletingLedger ? 'Deleting…' : 'Delete ledger'}
+                </Text>
+              </Pressable>
+            ) : null}
+            {deleteError ? (
+              <Text accessibilityRole="alert" style={styles.errorText}>
+                {deleteError}
+              </Text>
+            ) : null}
+
             <View style={styles.drawerSpacer} />
             <View style={styles.drawerFooter}>
               <TextInput
@@ -683,6 +731,23 @@ function HomeScreen() {
           </Animated.View>
         </View>
       ) : null}
+
+      <ConfirmDialog
+        busyLabel="Deleting…"
+        cancelLabel="Keep ledger"
+        confirmBusy={deletingLedger}
+        confirmLabel="Delete ledger"
+        destructive
+        message={`This permanently deletes "${ledger.name}" and every expense, settlement, recurring bill and activity entry for all members. This cannot be undone.`}
+        onCancel={() => {
+          if (!deletingLedger) {
+            setConfirmDeleteOpen(false);
+          }
+        }}
+        onConfirm={() => void handleDeleteLedger(ledger.id)}
+        title={`Delete "${ledger.name}"?`}
+        visible={confirmDeleteOpen}
+      />
     </View>
   );
 }
@@ -1092,6 +1157,21 @@ const styles = StyleSheet.create({
   },
   drawerInviteRowTop: {
     marginTop: spacing.md,
+  },
+  drawerDeleteRow: {
+    alignItems: 'center',
+    borderColor: colors.danger,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    justifyContent: 'center',
+    marginTop: spacing.md,
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+  },
+  drawerDeleteText: {
+    color: colors.danger,
+    fontSize: fontSize.body,
+    fontWeight: '700',
   },
   pressed: {
     opacity: 0.85,

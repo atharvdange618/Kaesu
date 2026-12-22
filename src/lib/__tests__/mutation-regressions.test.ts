@@ -4,7 +4,6 @@ import type { RecurringTemplate } from '../api';
 import { draftStorageKey } from '../drafts';
 import { acceptInviteAndRefresh } from '../ledger-actions';
 import { setTemplatePaused } from '../recurring-state';
-import { prepareUpiPayment } from '../upi';
 
 describe('draft isolation', () => {
   it('uses separate keys per account, ledger and settlement participants', () => {
@@ -18,6 +17,17 @@ describe('draft isolation', () => {
       draftStorageKey('user_a', 'expense', 'ledger-b'),
     );
     expect(draftStorageKey('', 'expense', 'ledger-a')).toBeNull();
+  });
+
+  it('keeps payments for two expenses separate from a ledger-wide payment', () => {
+    const ids = ['ledger-a', 'user_a', 'user_b'];
+    const keys = [
+      draftStorageKey('user_a', 'settlement', ...ids),
+      draftStorageKey('user_a', 'settlement', ...ids, 'expense-a'),
+      draftStorageKey('user_a', 'settlement', ...ids, 'expense-b'),
+    ];
+
+    expect(new Set(keys).size).toBe(3);
   });
 });
 
@@ -45,30 +55,6 @@ describe('recurring bill toggles', () => {
       base,
       { ...electricity, paused: true },
     ]);
-  });
-});
-
-describe('UPI recipient freshness', () => {
-  const member = { userId: 'payee', name: 'Payee', upiId: 'new@bank' };
-  it('withholds the payment URL when the displayed destination changed', async () => {
-    const getMembers = vi.fn(() => Promise.resolve([member]));
-    await expect(prepareUpiPayment(getMembers, 'payee', 'old@bank', 2000, '')).resolves.toEqual({
-      kind: 'changed',
-      upiId: 'new@bank',
-    });
-    expect(getMembers).toHaveBeenCalledOnce();
-    const result = await prepareUpiPayment(getMembers, 'payee', 'new@bank', 2000, '');
-    expect(result.kind).toBe('ready');
-    if (result.kind === 'ready')
-      expect(new URL(result.url).searchParams.get('pa')).toBe('new@bank');
-    await expect(
-      prepareUpiPayment(() => Promise.resolve([]), 'payee', 'new@bank', 2000, ''),
-    ).resolves.toEqual({ kind: 'changed', upiId: null });
-  });
-  it('withholds payment when fresh recipient data cannot be fetched', async () => {
-    await expect(
-      prepareUpiPayment(() => Promise.reject(new Error('Offline')), 'payee', 'old@bank', 2000, ''),
-    ).rejects.toThrow('Offline');
   });
 });
 

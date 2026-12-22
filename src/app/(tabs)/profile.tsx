@@ -1,4 +1,4 @@
-import { useAuth, useClerk, useUser } from '@clerk/expo';
+import { isClerkAPIResponseError, useAuth, useClerk, useUser } from '@clerk/expo';
 import * as SecureStore from 'expo-secure-store';
 import { Redirect, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -21,8 +21,17 @@ import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { createApiClient, resolveApiBaseUrl } from '@/lib/api';
 import { ledgerErrorMessage, useLedgerData } from '@/lib/ledger-data';
 import { PUSH_TOKEN_KEY } from '@/lib/push';
+import { splitFullName } from '@/lib/validation';
 
 const apiBaseUrl = resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, Platform.OS);
+
+function clerkNameErrorMessage(error: unknown): string {
+  if (isClerkAPIResponseError(error)) {
+    const first = error.errors[0];
+    return first?.longMessage ?? first?.message ?? 'Could not update your name. Try again.';
+  }
+  return 'Could not update your name. Try again.';
+}
 
 export default function ProfileScreen() {
   const { isLoaded, isSignedIn, getToken } = useAuth();
@@ -57,7 +66,7 @@ export default function ProfileScreen() {
       <LoadingScreen
         title="Getting your account ready"
         description="Checking your sign-in before opening your profile."
-        tip="Your name and UPI ID help your group know who paid."
+        tip="Your name appears on shared expenses and settlements."
       />
     );
   }
@@ -97,8 +106,8 @@ export default function ProfileScreen() {
   };
 
   const handleSaveName = async (): Promise<void> => {
-    const trimmed = nameDraft.trim();
-    if (!trimmed) {
+    const parts = splitFullName(nameDraft);
+    if (!parts) {
       setNameError('Enter your name first.');
       return;
     }
@@ -108,15 +117,12 @@ export default function ProfileScreen() {
     setNameError(null);
     setNameBusy(true);
     try {
-      const parts = trimmed.split(/\s+/);
-      const firstName = parts[0] ?? trimmed;
-      const lastName = parts.slice(1).join(' ');
-      await user.update({ firstName, lastName: lastName || null });
-      await user.reload();
+      await user.update({ firstName: parts.firstName, lastName: parts.lastName });
+      data.forceRefresh();
       setEditingName(false);
     } catch (error) {
       console.error('Updating name failed', error);
-      setNameError('Could not update your name. Try again.');
+      setNameError(clerkNameErrorMessage(error));
     } finally {
       setNameBusy(false);
     }
@@ -297,7 +303,7 @@ export default function ProfileScreen() {
               ) : (
                 <Text style={styles.rowValue}>{displayUpiId ?? 'Not set'}</Text>
               )}
-              <Text style={styles.meta}>Used on settle screens when others pay you</Text>
+              <Text style={styles.meta}>Used by older versions of Kaesu</Text>
               {upiError ? (
                 <Text accessibilityRole="alert" style={styles.errorText}>
                   {upiError}

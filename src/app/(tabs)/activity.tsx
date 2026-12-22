@@ -11,7 +11,9 @@ import { LoadingScreen } from '@/components/LoadingScreen';
 import { SettlementRow } from '@/components/SettlementRow';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import type { Expense, Settlement } from '@/lib/api';
+import { categorySpendForMonth, monthKeyFromDate, shiftMonthKey } from '@/lib/charts';
 import { formatDayMonth, formatMonthName, formatPaise, toDateString } from '@/lib/format';
+import { expenseProgressLabel, trackExpense } from '@/lib/settlement-tracking';
 import {
   useLedgerData,
   type TaggedActivity,
@@ -51,6 +53,8 @@ export default function ActivityScreen() {
   );
 
   const [today] = useState(() => toDateString(new Date()));
+  const [currentMonth] = useState(() => monthKeyFromDate(new Date()));
+  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [yesterday] = useState(() => {
     const date = new Date();
     date.setDate(date.getDate() - 1);
@@ -128,12 +132,12 @@ export default function ActivityScreen() {
   const currentUserId = user?.id ?? '';
   const ledgerIndexById = new Map(ledgers.map((ledger, index) => [ledger.id, index]));
   const memberCountById = new Map(ledgers.map((ledger) => [ledger.id, ledger.memberCount]));
-  const statusByLedgerId = new Map(ledgers.map((ledger) => [ledger.id, ledger.status]));
 
-  const monthPrefix = today.slice(0, 7);
   const monthTotalPaise = allExpenses
-    .filter((expense) => expense.happenedOn.startsWith(monthPrefix))
+    .filter((expense) => expense.happenedOn.startsWith(selectedMonth))
     .reduce((sum, expense) => sum + expense.amountPaise, 0);
+  const categorySpend = categorySpendForMonth(allExpenses, selectedMonth);
+  const selectedMonthLabel = formatMonthName(`${selectedMonth}-01`);
 
   const timeline: TimelineItem[] = [
     ...allExpenses.map((expense): TimelineItem => ({
@@ -232,9 +236,78 @@ export default function ActivityScreen() {
       <Text style={styles.title}>Activity</Text>
       <Text style={styles.meta}>All your ledgers · {joinNames(ledgers.map((l) => l.name))}</Text>
 
-      <View style={styles.monthStrip}>
-        <Text style={styles.monthLabel}>{formatMonthName(today)} across ledgers</Text>
-        <Text style={styles.monthTotal}>{formatPaise(monthTotalPaise)}</Text>
+      <View style={styles.monthPickerRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Previous month"
+          hitSlop={8}
+          onPress={() => setSelectedMonth((month) => shiftMonthKey(month, -1))}
+          style={({ pressed }) => [styles.monthArrow, pressed && styles.pressed]}
+        >
+          <Text style={styles.monthArrowText}>‹</Text>
+        </Pressable>
+        <View style={styles.monthStrip}>
+          <Text style={styles.monthLabel}>{selectedMonthLabel} across ledgers</Text>
+          <Text style={styles.monthTotal}>{formatPaise(monthTotalPaise)}</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Next month"
+          accessibilityState={{ disabled: selectedMonth >= currentMonth }}
+          disabled={selectedMonth >= currentMonth}
+          hitSlop={8}
+          onPress={() => setSelectedMonth((month) => shiftMonthKey(month, 1))}
+          style={({ pressed }) => [
+            styles.monthArrow,
+            pressed && styles.pressed,
+            selectedMonth >= currentMonth && styles.busyButton,
+          ]}
+        >
+          <Text style={styles.monthArrowText}>›</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.section}>
+        <View style={styles.chartHeader}>
+          <Text style={styles.caption}>Spending by category</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open spending insights"
+            hitSlop={8}
+            onPress={() => router.push('/insights')}
+            style={styles.linkButton}
+          >
+            <Text style={styles.linkText}>Insights</Text>
+          </Pressable>
+        </View>
+        {categorySpend.length === 0 ? (
+          <View style={styles.card}>
+            <Text style={styles.cardText}>No expenses in {selectedMonthLabel}.</Text>
+          </View>
+        ) : (
+          <View style={styles.card}>
+            {categorySpend.map((category) => {
+              const widthPercent = Math.max(4, Math.round(category.ratio * 100));
+              return (
+                <View
+                  key={category.category}
+                  accessibilityLabel={`${category.label}, ${formatPaise(category.amountPaise)}, ${Math.round(category.ratio * 100)} percent`}
+                  style={styles.categoryRow}
+                >
+                  <View style={styles.categoryLabelRow}>
+                    <Text style={styles.categoryLabel}>{category.label}</Text>
+                    <Text style={styles.categoryAmount}>
+                      {formatPaise(category.amountPaise)} · {Math.round(category.ratio * 100)}%
+                    </Text>
+                  </View>
+                  <View style={styles.barTrack}>
+                    <View style={[styles.barFill, { width: `${widthPercent}%` }]} />
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        )}
       </View>
 
       {data.refreshError ? (
@@ -271,18 +344,16 @@ export default function ActivityScreen() {
                   expense={item.expense}
                   payerLabel={payerLabelOf(item.expense)}
                   sharingLabel={sharingLabelOf(item.expense)}
+                  progressLabel={expenseProgressLabel(trackExpense(item.expense, allSettlements))}
                   variant="activity"
                   ledgerTag={{
                     name: item.expense.ledgerName,
                     accent: (ledgerIndexById.get(item.expense.ledgerId) ?? 0) % 2 === 0,
                   }}
-                  onPress={
-                    statusByLedgerId.get(item.expense.ledgerId) === 'active'
-                      ? () =>
-                          router.push(
-                            `/expenses/new?ledgerId=${encodeURIComponent(item.expense.ledgerId)}&expenseId=${encodeURIComponent(item.expense.id)}` as Href,
-                          )
-                      : undefined
+                  onPress={() =>
+                    router.push(
+                      `/details?kind=expense&ledgerId=${encodeURIComponent(item.expense.ledgerId)}&id=${encodeURIComponent(item.expense.id)}` as Href,
+                    )
                   }
                 />
               ) : item.kind === 'settlement' ? (
@@ -295,15 +366,10 @@ export default function ActivityScreen() {
                     name: item.settlement.ledgerName,
                     accent: (ledgerIndexById.get(item.settlement.ledgerId) ?? 0) % 2 === 0,
                   }}
-                  onPress={
-                    statusByLedgerId.get(item.settlement.ledgerId) === 'active' ||
-                    item.settlement.fromUserId === currentUserId ||
-                    item.settlement.toUserId === currentUserId
-                      ? () =>
-                          router.push(
-                            `/settlements/edit?ledgerId=${encodeURIComponent(item.settlement.ledgerId)}&settlementId=${encodeURIComponent(item.settlement.id)}` as Href,
-                          )
-                      : undefined
+                  onPress={() =>
+                    router.push(
+                      `/details?kind=settlement&ledgerId=${encodeURIComponent(item.settlement.ledgerId)}&id=${encodeURIComponent(item.settlement.id)}` as Href,
+                    )
                   }
                 />
               ) : (
@@ -383,15 +449,73 @@ const styles = StyleSheet.create({
     color: colors.youOwe,
     fontWeight: '600',
   },
+  monthPickerRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+  },
+  monthArrow: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    minWidth: 36,
+  },
+  monthArrowText: {
+    color: colors.accent,
+    fontSize: 24,
+    fontWeight: '700',
+    lineHeight: 28,
+  },
   monthStrip: {
     alignItems: 'center',
     backgroundColor: colors.surface,
     borderRadius: 14,
+    flex: 1,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: spacing.sm,
     paddingHorizontal: spacing.md,
     paddingVertical: 12,
+  },
+  section: {
+    marginTop: spacing.md,
+  },
+  chartHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  categoryRow: {
+    gap: spacing.xs,
+    paddingVertical: spacing.xs,
+  },
+  categoryLabelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  categoryLabel: {
+    color: colors.ink,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  categoryAmount: {
+    color: colors.inkMuted,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+  },
+  barTrack: {
+    backgroundColor: colors.border,
+    borderRadius: 6,
+    height: 8,
+    overflow: 'hidden',
+  },
+  barFill: {
+    backgroundColor: colors.accent,
+    borderRadius: 6,
+    height: 8,
+  },
+  busyButton: {
+    opacity: 0.5,
   },
   monthLabel: {
     color: colors.ink,

@@ -16,10 +16,6 @@ import {
   requireLedgerMember,
 } from '../services/ledger-access.js';
 
-const createLedgerSchema = z.object({
-  name: z.string().trim().min(1).max(80),
-});
-
 /**
  * Membership only ever moves to `former` here (D-018). Moving back to active
  * means accepting an invite again, which resets status in the accept route.
@@ -38,7 +34,14 @@ export function createLedgerRouter(db: Db): Router {
     '/',
     idempotentRoute(db, (req) => {
       const userId = getUserId(req);
-      const { name } = createLedgerSchema.parse(req.body);
+      const rawName = (req.body as { name?: unknown } | null)?.name;
+      const name = typeof rawName === 'string' ? rawName.trim() : '';
+      if (!name) {
+        throw ApiError.badRequest('Give the ledger a name first.');
+      }
+      if (name.length > 80) {
+        throw ApiError.badRequest('Keep the ledger name to 80 characters or fewer.');
+      }
       const ledgerId = newId();
       const now = new Date();
       db.transaction((tx) => {
@@ -65,9 +68,37 @@ export function createLedgerRouter(db: Db): Router {
         .from(memberships)
         .where(eq(memberships.ledgerId, ledger.id))
         .all();
-      return { id: ledger.id, name: ledger.name, status, memberCount: members.length };
+      return {
+        id: ledger.id,
+        name: ledger.name,
+        createdById: ledger.createdById,
+        status,
+        memberCount: members.length,
+      };
     });
     res.json({ ledgers: mine });
+  });
+
+  router.delete('/:ledgerId', async (req, res) => {
+    const userId = getUserId(req);
+    const ledgerId = getLedgerIdParam(req);
+    requireLedgerMember(db, ledgerId, userId);
+    const [ledger] = db
+      .select({ id: ledgers.id, createdById: ledgers.createdById })
+      .from(ledgers)
+      .where(eq(ledgers.id, ledgerId))
+      .limit(1)
+      .all();
+    if (!ledger) {
+      throw ApiError.notFound('Ledger not found');
+    }
+    if (ledger.createdById !== userId) {
+      throw new ApiError(403, 'Only the creator can delete this ledger');
+    }
+    // Foreign keys cascade to memberships, invites, expenses, settlements,
+    // templates and the activity log, so the whole ledger disappears at once.
+    db.delete(ledgers).where(eq(ledgers.id, ledgerId)).run();
+    res.json({ id: ledgerId });
   });
 
   router.get('/:ledgerId', async (req, res) => {

@@ -8,6 +8,7 @@ import {
   activityLog,
   expenseParticipants,
   expenses,
+  settlements,
   templateParticipants,
   templateRuns,
   templates,
@@ -143,6 +144,63 @@ function loadExpenseSnapshot(db: Db, ledgerId: string, expenseId: string): Expen
     happenedOn: expense.happenedOn,
     participants,
   });
+}
+
+/**
+ * Linked settlement payments pin the payer and each paid participant share
+ * (D-028). Edits that would break an existing link are rejected until those
+ * payments are removed.
+ */
+function assertExpenseEditKeepsLinks(
+  db: Db,
+  expenseId: string,
+  after: {
+    paidById: string;
+    participants: readonly { userId: string; sharePaise: number }[];
+  },
+): void {
+  const linked = db
+    .select({ fromUserId: settlements.fromUserId, amountPaise: settlements.amountPaise })
+    .from(settlements)
+    .where(and(eq(settlements.expenseId, expenseId), isNull(settlements.deletedAt)))
+    .all();
+  if (linked.length === 0) {
+    return;
+  }
+  const paidByUser = new Map<string, number>();
+  for (const payment of linked) {
+    paidByUser.set(
+      payment.fromUserId,
+      (paidByUser.get(payment.fromUserId) ?? 0) + payment.amountPaise,
+    );
+  }
+  const [expense] = db
+    .select({ paidById: expenses.paidById })
+    .from(expenses)
+    .where(eq(expenses.id, expenseId))
+    .limit(1)
+    .all();
+  if (expense && after.paidById !== expense.paidById) {
+    throw ApiError.badRequest(
+      'This expense has linked payments. Keep the same payer or delete those payments first.',
+    );
+  }
+  const shareByUser = new Map(
+    after.participants.map((participant) => [participant.userId, participant.sharePaise]),
+  );
+  for (const [userId, paidPaise] of paidByUser) {
+    const sharePaise = shareByUser.get(userId);
+    if (sharePaise === undefined) {
+      throw ApiError.badRequest(
+        'Someone has already paid their share of this expense, so they must stay on it. Delete those payments first to remove them.',
+      );
+    }
+    if (sharePaise < paidPaise) {
+      throw ApiError.badRequest(
+        'A share cannot drop below what has already been paid toward this expense. Delete those payments first to lower it.',
+      );
+    }
+  }
 }
 
 function getExpenseIdParam(req: Request): string {
@@ -287,6 +345,10 @@ export function createExpenseRouter(db: Db): Router {
     );
 
     const participants = snapshotParticipants(participantIds, shares);
+    assertExpenseEditKeepsLinks(db, expenseId, {
+      paidById: input.paidById,
+      participants,
+    });
     const afterValues = {
       paidById: input.paidById,
       amountPaise: input.amountPaise,

@@ -54,6 +54,7 @@ function settlementSnapshot(overrides: Partial<SettlementSnapshot> = {}): Settle
     paidOn: '2026-12-06',
     note: 'rent share',
     utr: null,
+    expenseId: null,
     ...overrides,
   };
 }

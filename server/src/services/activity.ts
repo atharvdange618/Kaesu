@@ -30,6 +30,7 @@ export interface SettlementSnapshot {
   paidOn: string;
   note: string;
   utr: string | null;
+  expenseId: string | null;
 }
 
 export interface FieldChange {
@@ -123,6 +124,7 @@ export function diffSettlement(
     paidOn: string;
     note: string;
     utr: string | null;
+    expenseId: string | null;
   },
 ): ActivityChanges | null {
   const changes: ActivityChanges = {};
@@ -137,6 +139,7 @@ export function diffSettlement(
   scalar('paidOn', before.paidOn, after.paidOn);
   scalar('note', before.note, after.note);
   scalar('utr', before.utr, after.utr);
+  scalar('expenseId', before.expenseId, after.expenseId);
   return Object.keys(changes).length > 0 ? changes : null;
 }
 
