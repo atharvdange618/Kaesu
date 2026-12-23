@@ -93,7 +93,7 @@ export function createLedgerRouter(db: Db): Router {
       throw ApiError.notFound('Ledger not found');
     }
     if (ledger.createdById !== userId) {
-      throw new ApiError(403, 'Only the creator can delete this ledger');
+      throw new ApiError(403, 'Only the owner can delete this ledger');
     }
     // Foreign keys cascade to memberships, invites, expenses, settlements,
     // templates and the activity log, so the whole ledger disappears at once.

@@ -21,6 +21,17 @@ export interface SyncedUser {
   upiId: string | null;
 }
 
+export interface AccountDeletionPreview {
+  pending: boolean;
+  openBalances: { id: string; name: string; netPaise: number }[];
+  ledgers: {
+    id: string;
+    name: string;
+    hasOtherMembers: boolean;
+    successors: { id: string; name: string }[];
+  }[];
+}
+
 export interface LedgerSummary {
   id: string;
   name: string;
@@ -221,6 +232,8 @@ export interface TemplateInput {
 }
 
 export interface KaesuApi {
+  previewAccountDeletion(): Promise<AccountDeletionPreview>;
+  deleteAccount(transfers: { ledgerId: string; successorId: string }[]): Promise<void>;
   syncUser(): Promise<SyncedUser>;
   setMyUpiId(upiId: string): Promise<SyncedUser>;
   listLedgers(): Promise<LedgerSummary[]>;
@@ -705,6 +718,35 @@ export function createApiClient(deps: ApiClientDeps): KaesuApi {
   }
 
   return {
+    async previewAccountDeletion(): Promise<AccountDeletionPreview> {
+      const body = (await request('/account-deletion')) as Record<string, unknown>;
+      return {
+        pending: booleanField(body, 'pending', 200),
+        openBalances: recordsOf(arrayField(body, 'openBalances', 200), 200).map((ledger) => ({
+          id: stringField(ledger, 'id', 200),
+          name: stringField(ledger, 'name', 200),
+          netPaise: numberField(ledger, 'netPaise', 200),
+        })),
+        ledgers: recordsOf(arrayField(body, 'ledgers', 200), 200).map((ledger) => ({
+          id: stringField(ledger, 'id', 200),
+          name: stringField(ledger, 'name', 200),
+          hasOtherMembers: booleanField(ledger, 'hasOtherMembers', 200),
+          successors: recordsOf(arrayField(ledger, 'successors', 200), 200).map((member) => ({
+            id: stringField(member, 'id', 200),
+            name: stringField(member, 'name', 200),
+          })),
+        })),
+      };
+    },
+
+    async deleteAccount(transfers: { ledgerId: string; successorId: string }[]): Promise<void> {
+      const body = (await request('/account-deletion', {
+        method: 'POST',
+        body: JSON.stringify({ transfers }),
+      })) as Record<string, unknown>;
+      if (!booleanField(body, 'pending', 202)) throw malformed(202);
+    },
+
     async syncUser(): Promise<SyncedUser> {
       const body = await request('/auth/sync', { method: 'POST' });
       return parseSyncedUser(body as Record<string, unknown>, 200);

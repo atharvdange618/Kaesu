@@ -1,6 +1,6 @@
 import { isClerkAPIResponseError, useAuth, useClerk, useUser } from '@clerk/expo';
 import * as SecureStore from 'expo-secure-store';
-import { Redirect, useFocusEffect } from 'expo-router';
+import { Redirect, router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
   Linking,
@@ -16,7 +16,7 @@ import {
 import { Avatar } from '@/components/Avatar';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { LoadingScreen } from '@/components/LoadingScreen';
-import { KAESU_WEBSITE_LABEL, KAESU_WEBSITE_URL } from '@/constants/links';
+import { KAESU_PRIVACY_URL, KAESU_WEBSITE_LABEL, KAESU_WEBSITE_URL } from '@/constants/links';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { createApiClient, resolveApiBaseUrl } from '@/lib/api';
 import { ledgerErrorMessage, useLedgerData } from '@/lib/ledger-data';
@@ -60,6 +60,7 @@ export default function ProfileScreen() {
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
+  const [privacyLinkError, setPrivacyLinkError] = useState(false);
 
   if (!isLoaded) {
     return (
@@ -365,22 +366,39 @@ export default function ProfileScreen() {
             </View>
           </View>
 
-          <View style={[styles.row, styles.lastRow]}>
+          <View style={styles.row}>
             <View style={styles.grow}>
               <Text style={styles.caption}>Email</Text>
               <Text style={styles.rowValue}>{email}</Text>
               <Text style={styles.meta}>Managed by your sign-in</Text>
             </View>
           </View>
+          <View style={[styles.row, styles.lastRow]}>
+            <View style={styles.grow}>
+              <Text style={styles.rowValue}>Delete account</Text>
+              <Text style={styles.meta}>
+                Review what will be removed before deleting your account
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Review account deletion"
+              hitSlop={8}
+              onPress={() => router.push('/delete-account')}
+              style={styles.rowActionButton}
+            >
+              <Text style={styles.rowActionText}>Open</Text>
+            </Pressable>
+          </View>
         </View>
 
         <Text style={[styles.caption, styles.sectionLabel]}>About Kaesu</Text>
         <View style={[styles.card, styles.sectionCard]}>
-          <View style={[styles.row, styles.firstRow, styles.lastRow]}>
+          <View style={[styles.row, styles.firstRow]}>
             <View style={styles.grow}>
               <Text style={styles.caption}>Website</Text>
               <Text style={styles.rowValue}>{KAESU_WEBSITE_LABEL}</Text>
-              <Text style={styles.meta}>How Kaesu works, the FAQ and the privacy policy</Text>
+              <Text style={styles.meta}>How Kaesu works and answers to common questions</Text>
             </View>
             <Pressable
               accessibilityRole="link"
@@ -389,6 +407,25 @@ export default function ProfileScreen() {
               onPress={() =>
                 void Linking.openURL(KAESU_WEBSITE_URL).catch((error: unknown) => {
                   console.error('Opening the Kaesu website failed', error);
+                })
+              }
+              style={styles.rowActionButton}
+            >
+              <Text style={styles.rowActionText}>Open</Text>
+            </Pressable>
+          </View>
+          <View style={[styles.row, styles.lastRow]}>
+            <View style={styles.grow}>
+              <Text style={styles.rowValue}>Privacy policy</Text>
+              <Text style={styles.meta}>What Kaesu collects and how it uses your data</Text>
+            </View>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel="Open Kaesu privacy policy"
+              hitSlop={8}
+              onPress={() =>
+                void Linking.openURL(KAESU_PRIVACY_URL).catch(() => {
+                  setPrivacyLinkError(true);
                 })
               }
               style={styles.rowActionButton}
@@ -420,6 +457,15 @@ export default function ProfileScreen() {
         </Pressable>
       </View>
 
+      <ConfirmDialog
+        visible={privacyLinkError}
+        title="Could not open the privacy policy"
+        message="Try again in a moment."
+        confirmLabel="OK"
+        cancelLabel={null}
+        onConfirm={() => setPrivacyLinkError(false)}
+        onCancel={() => setPrivacyLinkError(false)}
+      />
       <ConfirmDialog
         cancelLabel="Cancel"
         confirmLabel="Sign out"

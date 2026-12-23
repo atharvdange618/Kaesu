@@ -52,6 +52,12 @@ function uniqueInOrder(ids: readonly string[]): string[] {
  * participants, so the shares always add up to the expense total and
  * settling a displayed share settles it exactly.
  */
+export const deletedMemberPrefix = 'deleted-member-';
+
+export function isDeletedMember(userId: string): boolean {
+  return userId.startsWith(deletedMemberPrefix);
+}
+
 export function splitExpenseShares(
   amountPaise: number,
   participantIds: readonly string[],

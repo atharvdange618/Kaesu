@@ -56,6 +56,31 @@ describe('resolveApiBaseUrl', () => {
 });
 
 describe('api client', () => {
+  it('reads the deletion preview and submits the selected successors', async () => {
+    const preview = {
+      pending: false,
+      ledgers: [
+        {
+          id: 'flat',
+          name: 'Flat 402',
+          hasOtherMembers: true,
+          successors: [{ id: 'meera', name: 'Meera' }],
+        },
+      ],
+      openBalances: [{ id: 'flat', name: 'Flat 402', netPaise: -7500 }],
+    };
+    const { client, calls } = makeClient(({ init }) =>
+      Promise.resolve(
+        init?.method === 'POST' ? jsonResponse(202, { pending: true }) : jsonResponse(200, preview),
+      ),
+    );
+    await expect(client.previewAccountDeletion()).resolves.toEqual(preview);
+    const transfers = [{ ledgerId: 'flat', successorId: 'meera' }];
+    await client.deleteAccount(transfers);
+    expect(calls[1]?.url).toBe('http://api.test/account-deletion');
+    expect(calls[1]?.init?.body).toBe(JSON.stringify({ transfers }));
+  });
+
   it('syncs the user with the bearer token', async () => {
     const { client, calls } = makeClient(() =>
       Promise.resolve(

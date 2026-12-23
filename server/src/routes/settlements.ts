@@ -2,6 +2,7 @@ import { and, desc, eq, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
+import { isDeletedMember } from '../../../shared/ledger.js';
 
 import { getUserId } from '../auth/auth.js';
 import type { Db } from '../db/client.js';
@@ -173,6 +174,9 @@ export function createSettlementRouter(db: Db): Router {
 
       // Any active member may record; a former member may only record their own payment.
       const actor = requireLedgerMember(db, ledgerId, userId);
+      if (isDeletedMember(input.fromUserId) || isDeletedMember(input.toUserId)) {
+        throw ApiError.conflict('You cannot record a new settlement with a deleted account.');
+      }
       const actorIsParty = userId === input.fromUserId || userId === input.toUserId;
       if (actor.status !== 'active' && !actorIsParty) {
         throw new ApiError(403, 'Former members can only record their own settlements');

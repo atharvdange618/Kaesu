@@ -12,7 +12,9 @@ declare global {
 }
 
 /** Returns the Clerk user id for a valid bearer token, throws otherwise. */
-export type TokenVerifier = (token: string) => Promise<string>;
+export type TokenVerifier = (
+  token: string,
+) => Promise<string | { userId: string; recentlyVerified: boolean }>;
 
 export interface ClerkProfile {
   name: string;
@@ -24,7 +26,30 @@ export type ClerkUserFetcher = (userId: string) => Promise<ClerkProfile>;
 export function createClerkTokenVerifier(secretKey: string): TokenVerifier {
   return async (token) => {
     const payload = await verifyToken(token, { secretKey });
-    return payload.sub;
+    const factorAge = payload.fva?.[0];
+    return {
+      userId: payload.sub,
+      recentlyVerified: typeof factorAge === 'number' && factorAge >= 0 && factorAge <= 5,
+    };
+  };
+}
+
+export function createClerkUserDeleter(secretKey: string): (userId: string) => Promise<void> {
+  const client = createClerkClient({ secretKey });
+  return async (userId) => {
+    try {
+      await client.users.deleteUser(userId);
+    } catch (error) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'status' in error &&
+        error.status === 404
+      ) {
+        return;
+      }
+      throw error;
+    }
   };
 }
 
@@ -47,14 +72,16 @@ export function createClerkUserFetcher(secretKey: string): ClerkUserFetcher {
 }
 
 export function requireAuth(verifier: TokenVerifier) {
-  return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const header = req.get('authorization') ?? '';
       const [scheme, token] = header.split(' ');
       if (scheme !== 'Bearer' || !token) {
         throw ApiError.unauthorized('Missing bearer token');
       }
-      req.userId = await verifier(token);
+      const verified = await verifier(token);
+      req.userId = typeof verified === 'string' ? verified : verified.userId;
+      res.locals.recentlyVerified = typeof verified !== 'string' && verified.recentlyVerified;
       next();
     } catch {
       next(ApiError.unauthorized());

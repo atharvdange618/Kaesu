@@ -1,3 +1,4 @@
+import { isDeletedMember } from '../../../shared/ledger';
 import { useAuth, useUser } from '@clerk/expo';
 import { Redirect, useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -473,25 +474,34 @@ function HomeScreen() {
             myTransfers.map((transfer) => {
               const counterpartyId =
                 transfer.fromUserId === currentUserId ? transfer.toUserId : transfer.fromUserId;
-              const settleLabel = transferLabel(transfer, currentUserId, nameOf);
+              const deleted = isDeletedMember(counterpartyId);
+              const settleLabel = deleted
+                ? transfer.fromUserId === currentUserId
+                  ? 'You owe Deleted member'
+                  : 'Deleted member owes you'
+                : transferLabel(transfer, currentUserId, nameOf);
               return (
                 <View key={`${transfer.fromUserId}-${transfer.toUserId}`} style={styles.settleRow}>
                   <Avatar name={nameOf(counterpartyId)} />
                   <Text style={styles.settleLabel}>{settleLabel}</Text>
                   <Text style={styles.settleAmount}>{formatPaise(transfer.amountPaise)}</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Settle ${formatPaise(transfer.amountPaise)} from ${nameOf(transfer.fromUserId)} to ${nameOf(transfer.toUserId)}`}
-                    hitSlop={4}
-                    onPress={() =>
-                      router.push(
-                        `/settlements/new?ledgerId=${encodeURIComponent(ledger.id)}&fromId=${encodeURIComponent(transfer.fromUserId)}&toId=${encodeURIComponent(transfer.toUserId)}&amountPaise=${transfer.amountPaise}` as Href,
-                      )
-                    }
-                    style={({ pressed }) => [styles.settleButton, pressed && styles.pressed]}
-                  >
-                    <Text style={styles.settleButtonText}>Settle</Text>
-                  </Pressable>
+                  {deleted ? (
+                    <Text style={styles.meta}>Account deleted</Text>
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Settle ${formatPaise(transfer.amountPaise)} from ${nameOf(transfer.fromUserId)} to ${nameOf(transfer.toUserId)}`}
+                      hitSlop={4}
+                      onPress={() =>
+                        router.push(
+                          `/settlements/new?ledgerId=${encodeURIComponent(ledger.id)}&fromId=${encodeURIComponent(transfer.fromUserId)}&toId=${encodeURIComponent(transfer.toUserId)}&amountPaise=${transfer.amountPaise}` as Href,
+                        )
+                      }
+                      style={({ pressed }) => [styles.settleButton, pressed && styles.pressed]}
+                    >
+                      <Text style={styles.settleButtonText}>Settle</Text>
+                    </Pressable>
+                  )}
                 </View>
               );
             })

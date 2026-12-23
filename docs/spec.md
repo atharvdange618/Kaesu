@@ -20,7 +20,11 @@ One ledger per home or friend group. Not one ledger per pair of people: a shared
 
 Active members can share an invitation containing the ledger name and an HTTPS link at `https://kaesu.atharvdange.com/join/<code>`. Android App Links open the join screen with the code ready to accept. If the app is not installed, the website offers a download and displays the code. Invitations expire after seven days or when revoked. Accepting an invite requires sign-in and confirmation.
 
-The ledger creator can permanently delete it from the Home drawer. The confirmation names the ledger and explains that deletion removes it and its entries for everyone. Other members can leave and keep their existing balance.
+The ledger owner can permanently delete it from the Home drawer. The confirmation names the ledger and explains that deletion removes it and its entries for everyone. Other members can leave and keep their existing balance.
+
+When deleting a Kaesu account, the owner must select an active successor for every shared ledger they own. Kaesu removes solo ledgers and retains the accounting records other members need under a ledger-local “Deleted member” identity. The successor gets the ledger owner's permissions.
+
+Profile shows open balances before deletion and asks the user to verify their email. After accepting the request, Kaesu signs the user out and shows its confirmation dialog on sign-in. The server retries Clerk deletion if the identity service is unavailable. Remaining members can see the historical balance of a deleted member, and they cannot record a new settlement with that account.
 
 Each expense records: who paid, the amount, who shares it (chosen by the payer at entry time; this choice is the most important step in the flow), category, the date it happened, a note, and who logged it and when. Three shapes cover the roommate cases with the same record:
 
@@ -75,7 +79,7 @@ Android 7.0 and newer. GitHub Releases distributes locally signed APKs for ARM64
 
 ## V1 scope
 
-In: group ledgers with flexible membership and creator-only deletion; expense logging with payer-chosen participants; equal or exact paise splits; net balances with simplified transfers; ledger-wide and expense-specific settlements with paid date, note, and optional UTR; entry details and edit history; shared expense charts; recurring templates (fixed and variable); append-only activity feed; targeted notifications; former-member balances.
+In: group ledgers with flexible membership and owner-only deletion; expense logging with payer-chosen participants; equal or exact paise splits; net balances with simplified transfers; ledger-wide and expense-specific settlements with paid date, note, and optional UTR; entry details and edit history; shared expense charts; recurring templates (fixed and variable); append-only activity feed; targeted notifications; former-member balances.
 
 Out: personal spending logs; percentage split presets; multiple payers per expense; negative refund expenses; iOS; payment processing or verification; multi-currency (INR assumed).
 

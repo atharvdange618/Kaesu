@@ -25,6 +25,12 @@ export const users = sqliteTable('users', {
   updatedAt: timestampMs('updated_at'),
 });
 
+export const accountDeletions = sqliteTable('account_deletions', {
+  tokenSubjectHash: text('token_subject_hash').primaryKey(),
+  clerkUserId: text('clerk_user_id'),
+  blockedUntil: integer('blocked_until', { mode: 'timestamp_ms' }).notNull(),
+});
+
 export const ledgers = sqliteTable('ledgers', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),

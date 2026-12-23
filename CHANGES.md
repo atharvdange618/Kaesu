@@ -6,11 +6,12 @@
 - Home shows only the net transfers you send or receive. Kaesu records payments made outside the app and no longer opens UPI payment links.
 - Tap an expense or settlement to see its details, edit history, and available actions.
 - Activity shows spending by category for the selected month. Spending Insights compares your share of ledger expenses with group spending over six months.
-- Ledger creators can permanently delete a ledger from the Home drawer after confirming it will be removed for all members.
+- Ledger owners can permanently delete a ledger from the Home drawer after confirming it will be removed for all members.
+- Delete your account from Profile after verifying your email and transferring ownership of any shared ledgers you own. Shared balances remain visible, and deleted accounts cannot receive new settlements.
 - Profile accepts single-word names and shows more specific save errors. Empty and overlong ledger names get clear messages.
 - Notification taps reopen the relevant ledger, including when it is already selected or the app starts from a notification.
 
-Apply API migration `0008_settlement_expense_link` before distributing an app build with these changes.
+Apply API migrations through `0009_account_deletion` before distributing an app build with these changes.
 
 ## v1.0.0 (December 21, 2026)
 

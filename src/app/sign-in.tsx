@@ -1,6 +1,7 @@
 import { isClerkAPIResponseError, useAuth, useSignIn, useSignUp, useSSO } from '@clerk/expo';
 import { Image } from 'expo-image';
 import { Redirect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,7 +30,10 @@ function isIdentifierNotFound(error: unknown): boolean {
 export default function SignIn() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { redirect } = useLocalSearchParams<{ redirect?: string }>();
+  const { redirect, deletionAccepted } = useLocalSearchParams<{
+    redirect?: string;
+    deletionAccepted?: string;
+  }>();
   const afterAuthPath = resolveAfterAuthPath(redirect);
   const { isLoaded, isSignedIn } = useAuth();
   const { startSSOFlow } = useSSO();
@@ -437,6 +441,15 @@ export default function SignIn() {
       >
         <Text style={styles.footerText}>About Kaesu</Text>
       </Pressable>
+      <ConfirmDialog
+        visible={deletionAccepted === '1'}
+        title="Deletion request accepted"
+        message="Kaesu is finishing the removal of your sign-in account."
+        confirmLabel="OK"
+        cancelLabel={null}
+        onConfirm={() => router.setParams({ deletionAccepted: undefined })}
+        onCancel={() => router.setParams({ deletionAccepted: undefined })}
+      />
     </ScrollView>
   );
 }

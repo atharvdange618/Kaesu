@@ -6,6 +6,7 @@ import { getUserId, type ClerkUserFetcher } from '../auth/auth.js';
 import type { Db } from '../db/client.js';
 import { users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
+import { accountAccessBlocked } from '../services/account-deletion.js';
 
 const upiIdSchema = z.object({
   upiId: z
@@ -23,6 +24,9 @@ export function createAuthRouter(db: Db, fetchClerkUser: ClerkUserFetcher): Rout
   router.post('/sync', async (req, res) => {
     const userId = getUserId(req);
     const profile = await fetchClerkUser(userId);
+    if (accountAccessBlocked(db, userId)) {
+      throw ApiError.unauthorized('This account is being deleted.');
+    }
     const [user] = db
       .insert(users)
       .values({ id: userId, name: profile.name, email: profile.email })

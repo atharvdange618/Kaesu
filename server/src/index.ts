@@ -5,10 +5,15 @@ import { fileURLToPath } from 'node:url';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { z } from 'zod';
 
-import { createClerkTokenVerifier, createClerkUserFetcher } from './auth/auth.js';
+import {
+  createClerkTokenVerifier,
+  createClerkUserDeleter,
+  createClerkUserFetcher,
+} from './auth/auth.js';
 import { createApp } from './app.js';
 import { openDatabase } from './db/client.js';
 import { startTemplateScheduler } from './services/recurring.js';
+import { startAccountDeletionWorker } from './services/account-deletion.js';
 
 try {
   process.loadEnvFile(join(process.cwd(), '..', '.env'));
@@ -44,3 +49,4 @@ app.listen(env.PORT, () => {
 });
 
 startTemplateScheduler(db);
+startAccountDeletionWorker(db, createClerkUserDeleter(env.CLERK_SECRET_KEY));

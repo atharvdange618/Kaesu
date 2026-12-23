@@ -25,7 +25,7 @@ export function ConfirmDialog({
   title: string;
   message?: string;
   confirmLabel: string;
-  cancelLabel?: string;
+  cancelLabel?: string | null;
   destructive?: boolean;
   confirmBusy?: boolean;
   busyLabel?: string;
@@ -36,7 +36,7 @@ export function ConfirmDialog({
     <Modal animationType="fade" onRequestClose={onCancel} transparent visible={visible}>
       <View style={styles.root}>
         <Pressable
-          accessibilityLabel="Cancel confirmation"
+          accessibilityLabel={cancelLabel === null ? 'Dismiss dialog' : 'Cancel confirmation'}
           accessibilityRole="button"
           disabled={confirmBusy}
           onPress={onCancel}
@@ -46,19 +46,21 @@ export function ConfirmDialog({
           <Text style={styles.title}>{title}</Text>
           {message ? <Text style={styles.message}>{message}</Text> : null}
           <View style={styles.actions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={cancelLabel}
-              disabled={confirmBusy}
-              onPress={onCancel}
-              style={({ pressed }) => [
-                styles.button,
-                styles.cancelButton,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.cancelButtonText}>{cancelLabel}</Text>
-            </Pressable>
+            {cancelLabel !== null ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={cancelLabel}
+                disabled={confirmBusy}
+                onPress={onCancel}
+                style={({ pressed }) => [
+                  styles.button,
+                  styles.cancelButton,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.cancelButtonText}>{cancelLabel}</Text>
+              </Pressable>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={confirmLabel}

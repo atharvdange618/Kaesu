@@ -37,7 +37,8 @@ These features describe the current source. See the [changelog](CHANGES.md) for 
 - **An activity feed you can trust.** Active members can add, edit, or delete expenses and settlements. Edits show the old value next to the new one, and deletes keep a full snapshot of what was removed.
 - **Notifications that stay relevant.** Only the payer and the people who shared an entry get notified about it. Activity between other members stays in the feed.
 - **Former members keep their history.** Moving out does not erase a balance. Mark the member former, keep settling, and new members start owing nothing for earlier expenses.
-- **Delete a ledger you created.** Open the ledger drawer and tap **Delete ledger**. The confirmation explains what will be removed for everyone before you proceed.
+- **Delete a ledger you own.** Open the ledger drawer and tap **Delete ledger**. The confirmation explains what will be removed for everyone before you proceed.
+- **Delete your account.** Open **Profile → Delete account**, choose an active successor for each shared ledger you own, then verify your email. Kaesu keeps the shared balances other members need and removes settlement actions for deleted accounts.
 
 Currency is INR only, stored as integer paise everywhere. You make payments outside Kaesu and record them yourself.
 

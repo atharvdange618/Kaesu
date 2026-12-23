@@ -8,10 +8,10 @@ Website: https://kaesu.atharvdange.com · Privacy: https://kaesu.atharvdange.com
 - [x] `app.json` has `version` `1.0.0` and `android.versionCode` 1.
 - [ ] AAB built with `eas build --platform android --profile production` (EAS signs with its own production credentials; the local keystore plugin skips itself on EAS).
 - [x] GitHub v1.0.0 release APKs built, signed with `keystore/release.keystore` (alias `kaesu`), and published: `app-arm64-v8a-release.apk`, `app-x86_64-release.apk`, and `app-universal-release.apk`.
-- [ ] Offline backup of `keystore/release.keystore` and its password. The password is not in the repo.
+- [ ] Offline backup of `keystore/release.keystore` and its password. The password is recovered and verified against the keystore, but it is not yet stored offline. Put it in a password manager; it stays out of the repo on purpose.
 - [x] App lint, app and server typechecks, and all 195 tests passed in local checks and release CI.
 - [ ] Release APK smoke-tested on Android: save a single-word profile name, open a ledger from a cold-start notification, record a payment against a bill, check paid-share counts and spending charts, and delete a disposable ledger as its creator.
-- [ ] API rollout applies migration `0008_settlement_expense_link` before distributing a build that records payments against expenses.
+- [ ] API rollout applies migrations through `0009_account_deletion` before distributing the build with in-app account deletion.
 
 ## Store listing
 
@@ -20,7 +20,8 @@ Website: https://kaesu.atharvdange.com · Privacy: https://kaesu.atharvdange.com
 - [ ] Full description (4,000 characters max): cover shared ledgers, equal and exact splits, INR balances, bill-level repayments, entry history, spending charts, recurring bills, targeted notifications, and former members. Explain that members pay outside Kaesu and record their own payments.
 - [ ] App icon: 512x512 PNG, 32-bit with alpha.
 - [ ] Feature graphic: 1024x500 PNG.
-- [ ] Phone screenshots: at least 2, recommended 4 to 8 at 1080x1920 or similar.
+- [x] Four phone screenshots captured at the emulator's native 1280×2856 resolution.
+      [Screenshot files](assets/screenshots/).
 - [ ] Category: Finance (confirm against Play's current category list).
 - [ ] Contact email: `atharvdange618@gmail.com`.
 - [ ] Privacy policy URL: `https://kaesu.atharvdange.com/privacy`.
@@ -56,7 +57,7 @@ Declare what the hosted service actually stores (see `site/privacy.html` and the
 - [ ] Not collected: location, contacts, photos, health data, messages, browsing history, advertising ID.
 - [ ] Not used for advertising, tracking, or sold. Review Play's service-provider treatment and declare processors that receive data: Clerk (sign-in), Google (sign-in and Firebase Cloud Messaging delivery), Expo (push delivery), Hostinger (server and SQLite database).
 - [ ] Data encrypted in transit (HTTPS/WSS at the API and site).
-- [ ] Account deletion: users can request deletion by email; shared ledger entries stay with their name removed so other members' balances remain correct. Delete data page covers local and server data.
+- [ ] Account deletion: verify Profile → Delete account requires ownership transfer for each shared ledger the user owns. Complete deletion with a disposable Clerk account and verify that the account and private data disappear, the old session loses access, and shared balances stay correct. Verify the public email request path separately.
 - [ ] Data retention: account data stays while the account exists; the activity feed is append-only.
 
 ## Release tracks
