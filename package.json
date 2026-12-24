@@ -1,6 +1,6 @@
 {
   "name": "kaesu",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "homepage": "https://kaesu.atharvdange.com",
   "main": "expo-router/entry",
   "expo": {

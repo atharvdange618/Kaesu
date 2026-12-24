@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v1.1.0 (December 24, 2026)
+
+**v1.1.0** (Android version code **2**) is the second Kaesu release on GitHub Releases. It needs API migrations through `0009_account_deletion`.
 
 - Record a payment toward one expense. Each bill shows partial and paid shares, including how many members have paid their share.
 - Home shows only the net transfers you send or receive. Kaesu records payments made outside the app and no longer opens UPI payment links.
@@ -10,9 +12,7 @@
 - Delete your account from Profile after verifying your email and transferring ownership of any shared ledgers you own. Shared balances remain visible, and deleted accounts cannot receive new settlements.
 - Profile accepts single-word names and shows more specific save errors. Empty and overlong ledger names get clear messages.
 - Notification taps reopen the relevant ledger, including when it is already selected or the app starts from a notification.
-- Later GitHub Release APKs are signed with the EAS production upload key. The v1.0.0 GitHub APKs used a different certificate, so those installs need an uninstall before a later GitHub APK will install.
-
-Apply API migrations through `0009_account_deletion` before distributing an app build with these changes.
+- GitHub APKs are signed with the EAS production upload key. The v1.0.0 GitHub APKs used a different certificate, so those installs need an uninstall before v1.1.0 will install.
 
 ## v1.0.0 (December 21, 2026)
 

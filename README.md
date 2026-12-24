@@ -12,9 +12,9 @@ Website: **[kaesu.atharvdange.com](https://kaesu.atharvdange.com)**
 
 ## Get the app
 
-**[Download Kaesu v1.0.0](https://github.com/atharvdange618/Kaesu/releases/tag/v1.0.0)** from the Releases page. Kaesu runs on Android 7.0 and newer. A Google Play release is planned.
+**[Download Kaesu v1.1.0](https://github.com/atharvdange618/Kaesu/releases/tag/v1.1.0)** from the Releases page. Kaesu runs on Android 7.0 and newer. A Google Play release is planned.
 
-The release includes an ARM64 APK for most Android phones, an x86_64 APK for emulators, and a universal APK.
+The release includes one APK with ARM64 and x86_64. If you installed v1.0.0 from GitHub, uninstall it before installing v1.1.0.
 
 <p align="center">
   <img src="sign-in-screen.png" alt="Kaesu Android sign-in screen with an example grocery split and Google and email sign-in options" width="300" />

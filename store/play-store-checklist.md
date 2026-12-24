@@ -1,11 +1,11 @@
 # Play Store Pre-Launch Checklist
 
-App: **Kaesu** (`com.atharvdange618.kaesu`) · Version: `1.0.0` (`versionCode` 1)
+App: **Kaesu** (`com.atharvdange618.kaesu`) · GitHub version: `1.1.0` (`versionCode` 2) · Play internal testing: `1.0.0` (`versionCode` 1)
 Website: https://kaesu.atharvdange.com · Privacy: https://kaesu.atharvdange.com/privacy · Delete data: https://kaesu.atharvdange.com/delete-data
 
 ## Release artifacts
 
-- [x] `app.json` has `version` `1.0.0` and `android.versionCode` 1.
+- [x] `app.json` has `version` `1.1.0` and `android.versionCode` 2 for the GitHub release. Play still needs a new AAB before the next Play upload.
 - [ ] AAB built with `eas build --platform android --profile production` (EAS signs with its own production credentials; the local keystore plugin skips itself on EAS).
 - [x] GitHub v1.0.0 release APKs built, signed with `keystore/release.keystore` (alias `kaesu`), and published: `app-arm64-v8a-release.apk`, `app-x86_64-release.apk`, and `app-universal-release.apk`.
 - [x] EAS production keystore (alias `upload`) and its password backed up offline. Later GitHub APKs use `eas build --platform android --profile production-apk`.
@@ -38,7 +38,7 @@ Website: https://kaesu.atharvdange.com · Privacy: https://kaesu.atharvdange.com
 - [ ] Native ABIs in the release build: `arm64-v8a` and `x86_64`. Play generates splits from the AAB. GitHub APKs after v1.0.0 come from the EAS `production-apk` profile.
 - [ ] Play App Signing enabled (upload key is the EAS production credential). Later GitHub APKs use that same EAS key. Play still delivers APKs signed with the Play app-signing key.
 - [x] Add the Google Play app-signing certificate SHA-256 fingerprint to `site/.well-known/assetlinks.json` and verify invitation links on a Play-installed build.
-- [ ] Add the EAS upload certificate SHA-256 fingerprint to `site/.well-known/assetlinks.json` before distributing a GitHub APK signed with that key. Keep the v1.0.0 GitHub fingerprint for remaining installs.
+- [x] Add the EAS upload certificate SHA-256 fingerprint to `site/.well-known/assetlinks.json` before distributing a GitHub APK signed with that key. Keep the v1.0.0 GitHub fingerprint for remaining installs.
 - [ ] No debug logging in release; release build has no `usesCleartextTraffic` for production API.
 - [ ] `google-services.json` is present for the EAS build (gitignored, allowed through `.easignore`) and `google-services` config points at the Kaesu Firebase project.
 - [ ] EAS `production` environment has `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `EXPO_PUBLIC_API_URL`, and any server secrets needed by the hosted API.

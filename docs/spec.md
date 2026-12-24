@@ -1,6 +1,6 @@
 # Kaesu product spec
 
-> Last updated: 2026-12-22. This spec covers the current source. The [changelog](../CHANGES.md) separates unreleased changes from the [v1.0.0 Android release](https://github.com/atharvdange618/Kaesu/releases/tag/v1.0.0).
+> Last updated: 2026-12-24. This spec covers the current source. The [changelog](../CHANGES.md) records the [v1.1.0 Android release](https://github.com/atharvdange618/Kaesu/releases/tag/v1.1.0).
 
 The API runs at https://kaesu-api.atharvdange.com and the official website is https://kaesu.atharvdange.com. See the [decisions log](decisions.md) for the rationale.
 
