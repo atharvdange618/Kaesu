@@ -87,7 +87,7 @@ The ledger math lives in `shared/` and runs in both the app and the API, so the 
 
 4. Build and install the Android app with `npm run android`, or build a Play Store release bundle with `eas build --platform android --profile production`.
 
-Local signed APKs for GitHub Releases are built from the generated `android/` project with `KAESU_KEYSTORE_PASSWORD=<password> npm run android:assemble`. The build expects `keystore/release.keystore` (alias `kaesu`, both gitignored) and writes `app-arm64-v8a-release.apk`, `app-x86_64-release.apk`, and `app-universal-release.apk` under `android/app/build/outputs/apk/release/`. See [`store/play-store-checklist.md`](store/play-store-checklist.md) for release steps.
+GitHub Release APKs after v1.0.0 are built with `eas build --platform android --profile production-apk`. EAS signs them with the production upload keystore (alias `upload`). Download the finished APK from the Expo build page and attach it to the GitHub release. The v1.0.0 GitHub APKs used a different certificate, so anyone who installed those builds uninstalls Kaesu before installing a later GitHub APK. See [`store/play-store-checklist.md`](store/play-store-checklist.md) for release steps.
 
 `EXPO_PUBLIC_*` values are inlined into the app bundle at build time, not read by the server. The server only needs `CLERK_SECRET_KEY`, plus optional `DATABASE_PATH` and `PORT`.
 

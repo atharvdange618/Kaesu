@@ -11,10 +11,10 @@ Tick a box only when its verify line passes. `A` is Atharv, `K` is the agent.
 
 ## Phase 0 — unblock the release
 
-- [ ] **0.1 (A)** Back up `keystore/release.keystore` and its password to a password manager.
-      The password was recovered from session history and is in chat. It is deliberately not written
-      here, because this file gets committed.
-      → verify: `play-store-checklist.md` line 11 ticked, password in the manager.
+- [x] **0.1 (A)** Back up the EAS production keystore and its password to a password manager.
+      Later GitHub APKs use that EAS key. The older `keystore/release.keystore` password is still
+      missing, so v1.0.0 GitHub installs cannot update in place.
+      → verify: `play-store-checklist.md` EAS backup item ticked, password in the manager.
 - [x] **0.2 (A)** Redeploy the VPS API so it runs current `main` and applies migration `0008`.
       The container was built from `0beb9eb` (the v1.0.0 tag), which predates `617f10a`.
       → verify: `https://kaesu-api.atharvdange.com/health` returns 200, and a settlement carrying an
@@ -138,10 +138,12 @@ Atharv created the app. The agent filled the remaining listing and App content f
 
 ## Facts settled on 2026-12-23
 
-- The keystore password is recovered and verified against `keystore/release.keystore`. Alias
-  `kaesu`, certificate SHA-256
+- The v1.0.0 GitHub APK key is `keystore/release.keystore`, alias `kaesu`, certificate SHA-256
   `4A:39:7C:5C:F3:3F:E7:DF:92:7F:F1:45:03:4C:C6:A5:78:92:29:7D:F0:90:A3:E5:12:22:93:94:45:FD:E7:99`.
-  That is the local GitHub APK key, not the Play app-signing key.
+  That password is currently missing. Later GitHub APKs use the EAS production keystore, alias
+  `upload`, certificate SHA-256
+  `5B:10:CD:E1:FA:E0:2F:02:DC:3A:1C:14:F9:F6:9A:06:DF:68:FF:A3:04:A1:DE:21:A6:18:CD:D3:20:EF:BB:54`.
+  Neither of those is the Play app-signing key.
 - The VPS checkout is a git repo on `main` at `0beb9eb`, so step 0.2 is a pull and a rebuild, not a
   fresh deploy.
 - `server/Dockerfile` runs `npm run build`, and that script copies `src/db/migrations` into the

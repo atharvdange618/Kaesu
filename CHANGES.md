@@ -10,6 +10,7 @@
 - Delete your account from Profile after verifying your email and transferring ownership of any shared ledgers you own. Shared balances remain visible, and deleted accounts cannot receive new settlements.
 - Profile accepts single-word names and shows more specific save errors. Empty and overlong ledger names get clear messages.
 - Notification taps reopen the relevant ledger, including when it is already selected or the app starts from a notification.
+- Later GitHub Release APKs are signed with the EAS production upload key. The v1.0.0 GitHub APKs used a different certificate, so those installs need an uninstall before a later GitHub APK will install.
 
 Apply API migrations through `0009_account_deletion` before distributing an app build with these changes.
 

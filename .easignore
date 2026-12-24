@@ -49,3 +49,5 @@ example
 # release keystore (local APK signing)
 keystore/
 *.keystore
+credentials.json
+credentials/

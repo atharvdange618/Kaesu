@@ -8,7 +8,8 @@ Website: https://kaesu.atharvdange.com · Privacy: https://kaesu.atharvdange.com
 - [x] `app.json` has `version` `1.0.0` and `android.versionCode` 1.
 - [ ] AAB built with `eas build --platform android --profile production` (EAS signs with its own production credentials; the local keystore plugin skips itself on EAS).
 - [x] GitHub v1.0.0 release APKs built, signed with `keystore/release.keystore` (alias `kaesu`), and published: `app-arm64-v8a-release.apk`, `app-x86_64-release.apk`, and `app-universal-release.apk`.
-- [ ] Offline backup of `keystore/release.keystore` and its password. The password is recovered and verified against the keystore, but it is not yet stored offline. Put it in a password manager; it stays out of the repo on purpose.
+- [x] EAS production keystore (alias `upload`) and its password backed up offline. Later GitHub APKs use `eas build --platform android --profile production-apk`.
+- [ ] Offline backup of the old `keystore/release.keystore` password. That password is still missing, so v1.0.0 GitHub installs cannot update in place.
 - [x] App lint, app and server typechecks, and all 195 tests passed in local checks and release CI.
 - [ ] Release APK smoke-tested on Android: save a single-word profile name, open a ledger from a cold-start notification, record a payment against a bill, check paid-share counts and spending charts, and delete a disposable ledger as its creator.
 - [ ] API rollout applies migrations through `0009_account_deletion` before distributing the build with in-app account deletion.
@@ -34,9 +35,10 @@ Website: https://kaesu.atharvdange.com · Privacy: https://kaesu.atharvdange.com
 - [ ] Minimum SDK 24 (Android 7.0).
 - [ ] App bundle in AAB format uploaded for Play; APKs are only for GitHub Releases.
 - [ ] R8 minification and resource shrinking on: `android.enableMinifyInReleaseBuilds=true`, `android.enableShrinkResourcesInReleaseBuilds=true`.
-- [ ] Native ABIs in the release build: `arm64-v8a` and `x86_64`; Play generates splits from the AAB, and the local build also emits a universal APK.
-- [ ] Play App Signing enabled (upload key is the EAS production credential, separate from the local GitHub APK keystore).
+- [ ] Native ABIs in the release build: `arm64-v8a` and `x86_64`. Play generates splits from the AAB. GitHub APKs after v1.0.0 come from the EAS `production-apk` profile.
+- [ ] Play App Signing enabled (upload key is the EAS production credential). Later GitHub APKs use that same EAS key. Play still delivers APKs signed with the Play app-signing key.
 - [x] Add the Google Play app-signing certificate SHA-256 fingerprint to `site/.well-known/assetlinks.json` and verify invitation links on a Play-installed build.
+- [ ] Add the EAS upload certificate SHA-256 fingerprint to `site/.well-known/assetlinks.json` before distributing a GitHub APK signed with that key. Keep the v1.0.0 GitHub fingerprint for remaining installs.
 - [ ] No debug logging in release; release build has no `usesCleartextTraffic` for production API.
 - [ ] `google-services.json` is present for the EAS build (gitignored, allowed through `.easignore`) and `google-services` config points at the Kaesu Firebase project.
 - [ ] EAS `production` environment has `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `EXPO_PUBLIC_API_URL`, and any server secrets needed by the hosted API.

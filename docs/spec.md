@@ -75,7 +75,7 @@ Design principles, from the Emil Kowalski skill (emil-design-eng): cohesion acro
 
 ## Platform
 
-Android 7.0 and newer. GitHub Releases distributes locally signed APKs for ARM64, x86_64, and universal installs. EAS builds a separate app bundle for the planned Google Play release. Auth is Clerk with Google sign-in plus email code (D-013). Push goes through Expo Notifications server push, delivered by FCM on Android (D-020). The backend is an Express 5 API over SQLite, decided in D-012.
+Android 7.0 and newer. GitHub Releases distributes EAS-signed APKs from the `production-apk` profile. The v1.0.0 GitHub APKs used a separate local keystore. EAS builds the app bundle for Google Play, and Play re-signs that bundle with the Play app-signing key. Auth is Clerk with Google sign-in plus email code (D-013). Push goes through Expo Notifications server push, delivered by FCM on Android (D-020). The backend is an Express 5 API over SQLite, decided in D-012.
 
 ## V1 scope
 
