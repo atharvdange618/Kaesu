@@ -5,7 +5,8 @@
       "namespace": "android_app",
       "package_name": "com.atharvdange618.kaesu",
       "sha256_cert_fingerprints": [
-        "4A:39:7C:5C:F3:3F:E7:DF:92:7F:F1:45:03:4C:C6:A5:78:92:29:7D:F0:90:A3:E5:12:22:93:94:45:FD:E7:99"
+        "4A:39:7C:5C:F3:3F:E7:DF:92:7F:F1:45:03:4C:C6:A5:78:92:29:7D:F0:90:A3:E5:12:22:93:94:45:FD:E7:99",
+        "0C:F8:1A:11:20:97:39:FB:E9:7B:05:A7:41:77:9F:9E:90:8C:B3:BB:81:08:1B:EA:70:DC:B5:1E:41:98:BA:89"
       ]
     }
   }

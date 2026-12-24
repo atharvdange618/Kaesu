@@ -36,7 +36,7 @@ Website: https://kaesu.atharvdange.com · Privacy: https://kaesu.atharvdange.com
 - [ ] R8 minification and resource shrinking on: `android.enableMinifyInReleaseBuilds=true`, `android.enableShrinkResourcesInReleaseBuilds=true`.
 - [ ] Native ABIs in the release build: `arm64-v8a` and `x86_64`; Play generates splits from the AAB, and the local build also emits a universal APK.
 - [ ] Play App Signing enabled (upload key is the EAS production credential, separate from the local GitHub APK keystore).
-- [ ] Add the Google Play app-signing certificate SHA-256 fingerprint to `site/.well-known/assetlinks.json` and verify invitation links on a Play-installed build.
+- [x] Add the Google Play app-signing certificate SHA-256 fingerprint to `site/.well-known/assetlinks.json` and verify invitation links on a Play-installed build.
 - [ ] No debug logging in release; release build has no `usesCleartextTraffic` for production API.
 - [ ] `google-services.json` is present for the EAS build (gitignored, allowed through `.easignore`) and `google-services` config points at the Kaesu Firebase project.
 - [ ] EAS `production` environment has `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `EXPO_PUBLIC_API_URL`, and any server secrets needed by the hosted API.

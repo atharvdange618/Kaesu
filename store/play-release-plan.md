@@ -1,7 +1,7 @@
 # Kaesu Play Release Plan
 
 App: `com.atharvdange618.kaesu` · Target version: `1.0.0` (versionCode 1)
-Last updated: 2026-12-23
+Last updated: 2026-12-24
 
 This is the ordered execution plan. [`play-store-checklist.md`](play-store-checklist.md) holds the
 requirements and detail; [`play-store-listing.md`](play-store-listing.md) and
@@ -43,46 +43,91 @@ Tick a box only when its verify line passes. `A` is Atharv, `K` is the agent.
 
 ## Phase 2 — build
 
+**Handoff, 2026-12-23:** GitHub CI passed for `2cd972f`. The VPS now runs that revision.
+Public health returned `{"status":"ok"}` and SQLite confirmed migration `0009_account_deletion`.
+Kaesu publishes host port 3012. The pre-deploy SQLite backup is
+`/root/kaesu-backups/kaesu-20261223T103053Z.db`. The first build hit an unreadable migration journal
+after a restrictive shell umask. Restoring read and directory traversal permissions on
+`server/src/db/migrations` and rebuilding resolved startup.
+
+Local Android deletion passed with a disposable Clerk development account. The successor kept the
+shared balance, and the deleted member's row no longer offered Settle. The custom confirmation
+dialog was checked separately on the Pixel 10a. Production Clerk and the Play-installed build
+still need a smoke test. The Play Console create form was prepared with the package name available.
+Atharv still needs to review the declarations and create the app entry.
+
 - [ ] **2.1 (K)** `eas build --platform android --profile production` from current `main`.
       Deploy the API with `0009_account_deletion` before internal testing. The earlier build from
       `2f8950a` predates in-app account deletion, so generate a new bundle after this change lands.
       The last completed production AAB (`5bc8256c`) predates the settlement, details and insights
       work. The [new production build](https://expo.dev/accounts/atharvdange618/projects/kaesu/builds/d91064ad-0529-40ee-9ae6-5dab01413305)
-      was queued from `2f8950a` with version 1.0.0 and versionCode 1.
+      was queued from `2f8950a` with version 1.0.0 and versionCode 1. Password sign-in and password
+      reverification for Clerk App review accounts need a newer bundle. The
+      [reviewer build](https://expo.dev/accounts/atharvdange618/projects/kaesu/builds/e8cdc156-b5d6-4bb5-94c4-b99e79aa691e)
+      was queued from `2cd972f` plus the sign-in and deletion changes now in `03f0de9`,
+      version 1.0.0 and versionCode 1.
+      The [reviewer build](https://expo.dev/accounts/atharvdange618/projects/kaesu/builds/e8cdc156-b5d6-4bb5-94c4-b99e79aa691e)
+      finished on 2026-12-23. Play accepted that AAB as version `1 (1.0.0)`, min SDK 24, target SDK 36.
       → verify: build `finished`, and `app.json` still reads version `1.0.0` / versionCode 1.
+      Build finished. The Play-installed reviewer build already includes those sign-in and deletion
+      changes.
 
 ## Phase 3 — Play Console
 
-The app does not exist in Play Console yet. Atharv creates it; the agent fills the fields.
+Atharv created the app. The agent filled the remaining listing and App content forms.
 
-- [ ] **3.1 (A)** Create the app, choose package `com.atharvdange618.kaesu`, set the default language
+- [x] **3.1 (A)** Create the app, choose package `com.atharvdange618.kaesu`, set the default language
       and apply as a free app.
       → verify: the app shows in the console with that package name.
-- [ ] **3.2 (K)** Fill the store listing from `play-store-listing.md`.
+      Done 2026-12-23. App ID `4975395965331246921`. Default language English (United Kingdom).
+- [x] **3.2 (K)** Fill the store listing from `play-store-listing.md`.
       → verify: title fits 30 characters, short description fits 80, and full description fits 4,000.
-- [ ] **3.3 (K)** Upload the icon, feature graphic and screenshots.
+      Done 2026-12-24. Title `Kaesu: Shared Expenses` (22/30), short description 63/80, full
+      description 2,529/4,000. AI asset declaration: Don't label assets. Listing is ready to send
+      for review; it is not published.
+- [x] **3.3 (K)** Upload the icon, feature graphic and screenshots.
       → verify: Play accepts all three without a size error.
-- [ ] **3.4 (K)** Complete Data Safety from `play-console-forms.md`.
+      Done 2026-12-24. Icon 512x512, feature graphic 1024x500, four phone screenshots in order
+      01–04. Category Finance. Contact email `atharvdange618@gmail.com`. Website
+      `https://kaesu.atharvdange.com`.
+- [x] **3.4 (K)** Complete Data Safety from `play-console-forms.md`.
       → verify: the section reports complete.
-- [ ] **3.5 (K)** Complete the IARC content rating questionnaire.
+      Done 2026-12-24. Collects name, email, user IDs, payment info, other financial info,
+      user-generated content, other actions, and device IDs. Encrypted in transit. Delete URL
+      `https://kaesu.atharvdange.com/delete-data`. Target audience 18+. Sign-in details use
+      `atharvdange618+kaesu-review@gmail.com`.
+- [x] **3.5 (K)** Complete the IARC content rating questionnaire.
       → verify: a rating is assigned. Expected: Everyone, no ads, no purchases, no public content.
+      Done 2026-12-23. IARC returned ESRB Teen, PEGI Parental Guidance, and IARC 12+ because invited
+      members can share expense and settlement notes.
 - [ ] **3.6 (A)** Review, then attest and submit. The agent stops before attestations and Submit.
+      Publishing overview still has unsent store listing and App content changes, including
+      **Send app for review**. Internal testing draft is ready at Preview and confirm.
 
 ## Phase 4 — internal testing
 
-- [ ] **4.1 (A)** Upload the AAB to **Internal testing**. `eas.json` points `submit` at the
+- [x] **4.1 (A)** Upload the AAB to **Internal testing**. `eas.json` points `submit` at the
       `production` track, so upload through the console instead of running `eas submit`.
       → verify: the build appears as Internal.
+      Done 2026-12-24. Release `1 (1.0.0)` is **Available to internal testers**, released
+      24 Dec 13:49, still **Not reviewed**. Temporary store name is
+      `com.atharvdange618.kaesu (unreviewed)`. Opt-in:
+      `https://play.google.com/apps/internaltest/4700886609612737993`.
+      Play app-signing SHA-256:
+      `0C:F8:1A:11:20:97:39:FB:E9:7B:05:A7:41:77:9F:9E:90:8C:B3:BB:81:08:1B:EA:70:DC:B5:1E:41:98:BA:89`.
 - [ ] **4.2 (A)** Install from the internal link on the Realme and smoke test: save a single-word
       profile name, open a ledger from a cold-start notification, record a payment against a bill,
       check paid-share counts and spending charts, and delete a disposable ledger as its owner.
       Repeat the account deletion smoke test with a disposable Clerk identity and verify ownership
       transfer, the preserved balance, and the absence of a Settle button for the deleted member.
       → verify: `play-store-checklist.md` release smoke test ticked.
-- [ ] **4.3 (K)** Add the Google Play app-signing certificate SHA-256 to
+- [x] **4.3 (K)** Add the Google Play app-signing certificate SHA-256 to
       `site/.well-known/assetlinks.json`, keeping the existing local-keystore entry so GitHub APKs keep
       working.
       → verify: an invite deep link opens on the Play-installed build.
+      Done 2026-12-24. Live `assetlinks.json` lists both fingerprints. The Realme reports
+      `kaesu.atharvdange.com: verified`. A cold-start HTTPS invite opened the Play-installed
+      join screen.
 
 ## Phase 5 — release
 
