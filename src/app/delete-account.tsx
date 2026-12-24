@@ -21,6 +21,7 @@ import {
   resolveApiBaseUrl,
   type AccountDeletionPreview,
 } from '@/lib/api';
+import { preferredClerkFactor, type ClerkFactor } from '@/lib/clerk-factors';
 import { PUSH_TOKEN_KEY } from '@/lib/push';
 import { formatPaise } from '@/lib/format';
 
@@ -40,8 +41,8 @@ export default function DeleteAccountScreen() {
   const [choices, setChoices] = useState<Record<string, string>>({});
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(true);
-  const [codeSent, setCodeSent] = useState(false);
-  const [code, setCode] = useState('');
+  const [factor, setFactor] = useState<ClerkFactor>();
+  const [credential, setCredential] = useState('');
   const [accepted, setAccepted] = useState(false);
 
   async function load() {
@@ -82,25 +83,28 @@ export default function DeleteAccountScreen() {
     void load();
   }
 
-  async function sendCode() {
+  async function startVerification() {
     if (!session || busy) return;
     setError(undefined);
     setBusy(true);
     try {
       const verification = await session.startVerification({ level: 'first_factor' });
-      const email = verification.supportedFirstFactors?.find(
-        (factor) => factor.strategy === 'email_code',
-      );
-      if (!email || email.strategy !== 'email_code') {
-        setError('Email verification is unavailable. Use the web deletion request below.');
+      const method = preferredClerkFactor(verification.supportedFirstFactors, 'password');
+      if (method === 'email_code') {
+        const email = verification.supportedFirstFactors?.find(
+          (candidate) => candidate.strategy === 'email_code',
+        );
+        if (!email) return;
+        await session.prepareFirstFactorVerification({
+          strategy: 'email_code',
+          emailAddressId: email.emailAddressId,
+        });
+      } else if (!method) {
+        setError('Verification is unavailable. Use the web deletion request below.');
         return;
       }
-      await session.prepareFirstFactorVerification({
-        strategy: 'email_code',
-        emailAddressId: email.emailAddressId,
-      });
-      setCode('');
-      setCodeSent(true);
+      setCredential('');
+      setFactor(method);
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -122,16 +126,17 @@ export default function DeleteAccountScreen() {
   }
 
   async function deleteAccount() {
-    if (!session || !preview || busy) return;
+    if (!session || !preview || !factor || busy) return;
     setError(undefined);
     setBusy(true);
     try {
-      const verification = await session.attemptFirstFactorVerification({
-        strategy: 'email_code',
-        code: code.trim(),
-      });
+      const verification = await session.attemptFirstFactorVerification(
+        factor === 'password'
+          ? { strategy: 'password', password: credential }
+          : { strategy: 'email_code', code: credential.trim() },
+      );
       if (verification.status !== 'complete') {
-        setError('Complete email verification before deleting your account.');
+        setError('Complete verification before deleting your account.');
         return;
       }
       await createApiClient({
@@ -149,7 +154,8 @@ export default function DeleteAccountScreen() {
       await finishSignOut();
     } catch (failure) {
       if (failure instanceof ApiClientError && failure.status === 409) {
-        setCodeSent(false);
+        setFactor(undefined);
+        setCredential('');
         await load();
       }
       setError(errorMessage(failure));
@@ -163,6 +169,9 @@ export default function DeleteAccountScreen() {
   const ready = preview?.ledgers.every(
     (ledger) => !ledger.hasOtherMembers || Boolean(choices[ledger.id]),
   );
+
+  const needsPassword = factor === 'password';
+  const hasCredential = Boolean(needsPassword ? credential : credential.trim());
 
   return (
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -227,9 +236,9 @@ export default function DeleteAccountScreen() {
                       accessibilityRole="radio"
                       accessibilityState={{
                         checked: choices[ledger.id] === member.id,
-                        disabled: busy || codeSent,
+                        disabled: busy || Boolean(factor),
                       }}
-                      disabled={busy || codeSent}
+                      disabled={busy || Boolean(factor)}
                       onPress={() =>
                         setChoices((previous) => ({ ...previous, [ledger.id]: member.id }))
                       }
@@ -242,45 +251,52 @@ export default function DeleteAccountScreen() {
               )}
             </View>
           ))}
-          {codeSent ? (
+          {factor ? (
             <>
               <Text style={styles.body}>
-                Enter the code we emailed you. This action is permanent.
+                {needsPassword
+                  ? 'Enter your password. This action is permanent.'
+                  : 'Enter the code we emailed you. This action is permanent.'}
               </Text>
               <TextInput
-                accessibilityLabel="Verification code"
-                autoComplete="one-time-code"
-                keyboardType="number-pad"
-                value={code}
-                onChangeText={setCode}
+                accessibilityLabel={needsPassword ? 'Password' : 'Verification code'}
+                autoComplete={needsPassword ? 'current-password' : 'one-time-code'}
+                autoCapitalize="none"
+                autoCorrect={false}
+                secureTextEntry={needsPassword}
+                keyboardType={needsPassword ? 'default' : 'number-pad'}
+                value={credential}
+                onChangeText={setCredential}
                 editable={!busy}
                 style={styles.choice}
               />
               <Pressable
                 accessibilityRole="button"
-                disabled={busy || !code.trim()}
-                style={[styles.button, (busy || !code.trim()) && styles.disabled]}
+                disabled={busy || !hasCredential}
+                style={[styles.button, (busy || !hasCredential) && styles.disabled]}
                 onPress={() => void deleteAccount()}
               >
                 <Text style={styles.buttonText}>Permanently delete account</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" disabled={busy} onPress={() => void sendCode()}>
-                <Text style={styles.link}>Send a new code</Text>
-              </Pressable>
+              {factor === 'email_code' ? (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() => void startVerification()}
+                >
+                  <Text style={styles.link}>Send a new code</Text>
+                </Pressable>
+              ) : null}
             </>
           ) : (
             <Pressable
               accessibilityRole="button"
               disabled={busy || Boolean(preview && !ready)}
               style={[styles.button, (busy || Boolean(preview && !ready)) && styles.disabled]}
-              onPress={() => (preview ? void sendCode() : reloadPreview())}
+              onPress={() => (preview ? void startVerification() : reloadPreview())}
             >
               <Text style={styles.buttonText}>
-                {busy
-                  ? 'Please wait'
-                  : preview
-                    ? 'Send verification code'
-                    : 'Load deletion details'}
+                {busy ? 'Please wait' : preview ? 'Verify your identity' : 'Load deletion details'}
               </Text>
             </Pressable>
           )}

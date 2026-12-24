@@ -10,9 +10,10 @@ import { KAESU_WEBSITE_URL } from '@/constants/links';
 import { colors, fontSize, radius, spacing } from '@/constants/theme';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { KaesuBrand } from '@/components/KaesuBrand';
+import { preferredClerkFactor } from '@/lib/clerk-factors';
 import { goHome, resolveAfterAuthPath } from '@/lib/navigation';
 
-type Step = 'email' | 'code';
+type Step = 'email' | 'code' | 'password';
 type CodeMode = 'sign-in' | 'sign-up';
 
 function clerkErrorMessage(error: unknown): string {
@@ -42,6 +43,7 @@ export default function SignIn() {
 
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
   const [step, setStep] = useState<Step>('email');
   const [codeMode, setCodeMode] = useState<CodeMode>('sign-in');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -140,14 +142,14 @@ export default function SignIn() {
     return true;
   };
 
-  const handleSendCode = async (): Promise<void> => {
+  const handleContinueWithEmail = async (): Promise<void> => {
     const address = email.trim();
     if (!address) {
       setErrorMessage('Enter your email address first.');
       return;
     }
     setErrorMessage(null);
-    const { error } = await signIn.emailCode.sendCode({ emailAddress: address });
+    const { error } = await signIn.create({ identifier: address });
     if (error) {
       if (isIdentifierNotFound(error)) {
         const switched = await switchToSignUpCode(address);
@@ -159,8 +161,39 @@ export default function SignIn() {
       setErrorMessage(clerkErrorMessage(error));
       return;
     }
+    const factor = preferredClerkFactor(signIn.supportedFirstFactors);
+    if (factor === 'password') {
+      setStep('password');
+      return;
+    }
+    if (factor !== 'email_code') {
+      setErrorMessage('Email sign-in is unavailable for this account.');
+      return;
+    }
+    const { error: sendError } = await signIn.emailCode.sendCode();
+    if (sendError) {
+      setErrorMessage(clerkErrorMessage(sendError));
+      return;
+    }
     setCodeMode('sign-in');
     setStep('code');
+  };
+
+  const handlePassword = async (): Promise<void> => {
+    if (!password) return;
+    setErrorMessage(null);
+    const { error } = await signIn.password({ password });
+    setPassword('');
+    if (error) {
+      setErrorMessage(clerkErrorMessage(error));
+      return;
+    }
+    if (signIn.status !== 'complete') {
+      setErrorMessage('Clerk requires another verification step to finish signing in.');
+      return;
+    }
+    const { error: finalizeError } = await signIn.finalize({ navigate: navigateAfterAuth });
+    if (finalizeError) setErrorMessage(clerkErrorMessage(finalizeError));
   };
 
   const handleResendCode = async (): Promise<void> => {
@@ -222,6 +255,7 @@ export default function SignIn() {
     await signIn.reset();
     await signUp.reset();
     setCode('');
+    setPassword('');
     setErrorMessage(null);
     setStep('email');
   };
@@ -266,10 +300,12 @@ export default function SignIn() {
             <Text style={styles.verificationIconText}>@</Text>
           </View>
           <Text accessibilityRole="header" style={styles.title}>
-            Check your email
+            {step === 'password' ? 'Enter your password' : 'Check your email'}
           </Text>
           <Text style={styles.subtitle}>
-            Enter the verification code we sent to {email.trim()}.
+            {step === 'password'
+              ? `Sign in to ${email.trim()}.`
+              : `Enter the verification code we sent to ${email.trim()}.`}
           </Text>
         </View>
       )}
@@ -328,7 +364,7 @@ export default function SignIn() {
               onBlur={() => setTouchedEmail(true)}
               onChangeText={setEmail}
               onSubmitEditing={() => {
-                if (!busy) void handleSendCode();
+                if (!busy) void handleContinueWithEmail();
               }}
               placeholder="you@example.com"
               placeholderTextColor={colors.inkMuted}
@@ -344,18 +380,54 @@ export default function SignIn() {
             ) : null}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Email me a code"
+              accessibilityLabel="Continue with email"
               disabled={busy}
-              onPress={() => void handleSendCode()}
+              onPress={() => void handleContinueWithEmail()}
               style={({ pressed }) => [
                 styles.primaryButton,
                 pressed && styles.buttonPressed,
                 busy && styles.buttonBusy,
               ]}
             >
-              <Text style={styles.primaryButtonText}>{busy ? 'Sending…' : 'Email me a code'}</Text>
+              <Text style={styles.primaryButtonText}>
+                {busy ? 'Please wait…' : 'Continue with email'}
+              </Text>
             </Pressable>
-            <Text style={styles.muted}>A one-time code is all you need. No password required.</Text>
+          </View>
+        ) : step === 'password' ? (
+          <View style={styles.form}>
+            <Text style={styles.fieldLabel}>Password</Text>
+            <TextInput
+              accessibilityLabel="Password"
+              autoComplete="current-password"
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry
+              editable={!busy}
+              onChangeText={setPassword}
+              onSubmitEditing={() => {
+                if (!busy) void handlePassword();
+              }}
+              textContentType="password"
+              value={password}
+              style={styles.input}
+            />
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy || !password}
+              onPress={() => void handlePassword()}
+              style={[styles.primaryButton, (busy || !password) && styles.buttonBusy]}
+            >
+              <Text style={styles.primaryButtonText}>{busy ? 'Checking…' : 'Sign in'}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => void handleUseDifferentEmail()}
+              style={styles.linkButton}
+            >
+              <Text style={styles.linkText}>Use a different email</Text>
+            </Pressable>
           </View>
         ) : (
           <View style={styles.form}>
@@ -578,12 +650,6 @@ const styles = StyleSheet.create({
     color: colors.inkMuted,
     fontSize: fontSize.body,
     lineHeight: 22,
-  },
-  muted: {
-    color: colors.inkMuted,
-    fontSize: fontSize.caption,
-    lineHeight: 18,
-    textAlign: 'center',
   },
   googleButton: {
     alignItems: 'center',
