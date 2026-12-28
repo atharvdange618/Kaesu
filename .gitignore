@@ -53,6 +53,7 @@ keystore/
 *.keystore
 credentials.json
 credentials/
+certificates.zip
 
 # HyperFrames launch video output
 brag-output/
