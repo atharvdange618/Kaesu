@@ -1,7 +1,8 @@
 # Play Store Pre-Launch Checklist
 
-App: **Kaesu** (`com.atharvdange618.kaesu`) · GitHub version: `1.1.0` (`versionCode` 2) · Play internal testing: `1.0.0` (`versionCode` 1)
+App: **Kaesu** (`com.atharvdange618.kaesu`) · GitHub version: `1.1.0` (`versionCode` 2) · Play closed testing: `1.0.0` (`versionCode` 1)
 Website: https://kaesu.atharvdange.com · Privacy: https://kaesu.atharvdange.com/privacy · Delete data: https://kaesu.atharvdange.com/delete-data
+Play listing: https://play.google.com/store/apps/details?id=com.atharvdange618.kaesu
 
 ## Release artifacts
 
@@ -11,23 +12,31 @@ Website: https://kaesu.atharvdange.com · Privacy: https://kaesu.atharvdange.com
 - [x] EAS production keystore (alias `upload`) and its password backed up offline. Later GitHub APKs use `eas build --platform android --profile production-apk`.
 - [ ] Offline backup of the old `keystore/release.keystore` password. That password is still missing, so v1.0.0 GitHub installs cannot update in place.
 - [x] App lint, app and server typechecks, and all 195 tests passed in local checks and release CI.
-- [ ] Release APK smoke-tested on Android: save a single-word profile name, open a ledger from a cold-start notification, record a payment against a bill, check paid-share counts and spending charts, and delete a disposable ledger as its creator.
+- [x] Release APK smoke-tested on Android: save a single-word profile name, open a ledger from a cold-start notification, record a payment against a bill, check paid-share counts and spending charts, and delete a disposable ledger as its creator.
 - [ ] API rollout applies migrations through `0009_account_deletion` before distributing the build with in-app account deletion.
 
 ## Store listing
 
-- [ ] App name: `Kaesu` (or `Kaesu: Shared Expenses`, within Play's 30-character title limit).
-- [ ] Short description (80 characters max): `Split shared bills with roommates and always see who owes whom.`
-- [ ] Full description (4,000 characters max): cover shared ledgers, equal and exact splits, INR balances, bill-level repayments, entry history, spending charts, recurring bills, targeted notifications, and former members. Explain that members pay outside Kaesu and record their own payments.
-- [ ] App icon: 512x512 PNG, 32-bit with alpha.
-- [ ] Feature graphic: 1024x500 PNG.
+- [x] App name: `Kaesu` (or `Kaesu: Shared Expenses`, within Play's 30-character title limit).
+      Play listing is `Kaesu: Shared Expenses` (22/30). Status: Live in closed testing.
+- [x] Short description (80 characters max): `Split shared bills with roommates and always see who owes whom.`
+      Saved at 63/80.
+- [x] Full description (4,000 characters max): cover shared ledgers, equal and exact splits, INR balances, bill-level repayments, entry history, spending charts, recurring bills, targeted notifications, and former members. Explain that members pay outside Kaesu and record their own payments.
+      Saved at 2,529/4,000 from `play-store-listing.md`.
+- [x] App icon: 512x512 PNG, 32-bit with alpha.
+      Play has `icon-512.png` at 512x512.
+- [x] Feature graphic: 1024x500 PNG.
+      Play has `feature-graphic.png` at 1024x500.
 - [x] Four phone screenshots captured at the emulator's native 1280×2856 resolution.
-      [Screenshot files](assets/screenshots/).
-- [ ] Category: Finance (confirm against Play's current category list).
-- [ ] Contact email: `atharvdange618@gmail.com`.
-- [ ] Privacy policy URL: `https://kaesu.atharvdange.com/privacy`.
+      [Screenshot files](assets/screenshots/). Play has all four, `01` through `04`, at 1280x2856.
+- [x] Category: Finance (confirm against Play's current category list).
+- [x] Contact email: `atharvdange618@gmail.com`.
+- [x] Privacy policy URL: `https://kaesu.atharvdange.com/privacy`.
+      Live URL returns 200. Publishing overview lists that privacy URL.
 - [ ] Delete data URL: `https://kaesu.atharvdange.com/delete-data`.
-- [ ] Website URL: `https://kaesu.atharvdange.com`.
+      Live URL returns 200. Re-open Data safety preview before ticking.
+- [x] Website URL: `https://kaesu.atharvdange.com`.
+      Live URL returns 200. Store settings lists that website.
 
 ## Technical requirements
 
@@ -66,7 +75,8 @@ Declare what the hosted service actually stores (see `site/privacy.html` and the
 
 - [ ] Upload AAB to **Internal testing** first. `eas.json` sets `submit.production.android.track` to `production`, so use Play Console for an internal upload or change the submit profile before running `eas submit`.
 - [ ] Add testers, install from the Play internal link, and test sign-in, invites, expenses, settlements, recurring bills, notifications, and account deletion request flow.
-- [ ] Promote to **Closed testing** with a small group.
+- [x] Promote to **Closed testing** with a small group.
+      Live at https://play.google.com/store/apps/details?id=com.atharvdange618.kaesu.
 - [ ] Promote to **Production** with a staged rollout (10% then 50% then 100%) and monitor Android vitals after each step.
 - [ ] Publish the GitHub release draft only after the APKs attached to it are tested and the notes match the shipped build.
 

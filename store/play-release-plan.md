@@ -1,7 +1,8 @@
 # Kaesu Play Release Plan
 
 App: `com.atharvdange618.kaesu` · Target version: `1.0.0` (versionCode 1)
-Last updated: 2026-12-24
+Last updated: 2026-12-28
+Play listing: https://play.google.com/store/apps/details?id=com.atharvdange618.kaesu
 
 This is the ordered execution plan. [`play-store-checklist.md`](play-store-checklist.md) holds the
 requirements and detail; [`play-store-listing.md`](play-store-listing.md) and
@@ -100,9 +101,12 @@ Atharv created the app. The agent filled the remaining listing and App content f
       → verify: a rating is assigned. Expected: Everyone, no ads, no purchases, no public content.
       Done 2026-12-23. IARC returned ESRB Teen, PEGI Parental Guidance, and IARC 12+ because invited
       members can share expense and settlement notes.
-- [ ] **3.6 (A)** Review, then attest and submit. The agent stops before attestations and Submit.
-      Publishing overview still has unsent store listing and App content changes, including
-      **Send app for review**. Internal testing draft is ready at Preview and confirm.
+- [x] **3.6 (A)** Review, then attest and submit.
+      → verify: Publishing overview shows the changes in review.
+      Done 2026-12-25. Atharv asked to submit. Submission ID `1`, 25 Dec 2026 1:01 am,
+      covers Closed testing - Alpha, Store Listing, App Content, and Store settings.
+      Publishing overview: **Changes in review**. Dashboard update status: **In review**.
+      Managed publishing is off, so approved changes publish after review.
 
 ## Phase 4 — internal testing
 
@@ -115,12 +119,17 @@ Atharv created the app. The agent filled the remaining listing and App content f
       `https://play.google.com/apps/internaltest/4700886609612737993`.
       Play app-signing SHA-256:
       `0C:F8:1A:11:20:97:39:FB:E9:7B:05:A7:41:77:9F:9E:90:8C:B3:BB:81:08:1B:EA:70:DC:B5:1E:41:98:BA:89`.
-- [ ] **4.2 (A)** Install from the internal link on the Realme and smoke test: save a single-word
+- [x] **4.2 (A)** Install from the internal link on the Realme and smoke test: save a single-word
       profile name, open a ledger from a cold-start notification, record a payment against a bill,
       check paid-share counts and spending charts, and delete a disposable ledger as its owner.
       Repeat the account deletion smoke test with a disposable Clerk identity and verify ownership
       transfer, the preserved balance, and the absence of a Settle button for the deleted member.
       → verify: `play-store-checklist.md` release smoke test ticked.
+      Done 2026-12-24. The earlier phone pass covered bill payment, paid-share counts, charts,
+      disposable ledger delete, and account deletion. Single-word name `Reviewer` saved after Clerk
+      stopped requiring last name, then the name was restored to `Kaesu Reviewer`. A cold-start tap
+      on `Water bill due today` opened Notify Test. Notify Test and Hold Other were then deleted.
+      The reviewer account stayed signed in, with no remaining ledgers.
 - [x] **4.3 (K)** Add the Google Play app-signing certificate SHA-256 to
       `site/.well-known/assetlinks.json`, keeping the existing local-keystore entry so GitHub APKs keep
       working.
@@ -133,6 +142,16 @@ Atharv created the app. The agent filled the remaining listing and App content f
 
 - [ ] **5.1 (A)** Promote to **Closed testing** with a small group.
       → verify: testers install and sign in.
+      2026-12-25: Alpha track has 178 countries and release `1 (1.0.0)`.
+      **Tester list for Shikai** (22 users) is attached. **Kaesu internal testers** is not.
+      The closed testing release was sent with submission ID `1` and is **In review**.
+      0 testers are opted in. Join link:
+      `https://play.google.com/apps/testing/com.atharvdange618.kaesu`.
+      2026-12-28: The closed testing release is live on Google Play at
+      `https://play.google.com/store/apps/details?id=com.atharvdange618.kaesu`. Signed-out visitors
+      get a 404, so the website keeps GitHub Releases as the main download and labels the Play link
+      for invited testers.
+      5.1 stays open until testers install and sign in.
 - [ ] **5.2 (A)** Promote to **Production** with a staged rollout: 10%, then 50%, then 100%.
       → verify: Android vitals stay clean after each step.
 
