@@ -1,6 +1,6 @@
 # Kaesu product spec
 
-> Last updated: 2026-12-24. This spec covers the current source. The [changelog](../CHANGES.md) records the [v1.1.0 Android release](https://github.com/atharvdange618/Kaesu/releases/tag/v1.1.0).
+> Last updated: 2026-12-28. This spec covers the current source. The [changelog](../CHANGES.md) records the [v1.1.0 Android release](https://github.com/atharvdange618/Kaesu/releases/tag/v1.1.0). Kaesu is also in closed testing on [Google Play](https://play.google.com/store/apps/details?id=com.atharvdange618.kaesu).
 
 The API runs at https://kaesu-api.atharvdange.com and the official website is https://kaesu.atharvdange.com. See the [decisions log](decisions.md) for the rationale.
 
@@ -75,7 +75,7 @@ Design principles, from the Emil Kowalski skill (emil-design-eng): cohesion acro
 
 ## Platform
 
-Android 7.0 and newer. GitHub Releases distributes EAS-signed APKs from the `production-apk` profile. The v1.0.0 GitHub APKs used a separate local keystore. EAS builds the app bundle for Google Play, and Play re-signs that bundle with the Play app-signing key. Auth is Clerk with Google sign-in plus email code (D-013). Push goes through Expo Notifications server push, delivered by FCM on Android (D-020). The backend is an Express 5 API over SQLite, decided in D-012.
+Android 7.0 and newer. GitHub Releases distributes EAS-signed APKs from the `production-apk` profile. The v1.0.0 GitHub APKs used a separate local keystore. EAS builds the app bundle for Google Play, and Play re-signs that bundle with the Play app-signing key. The [Google Play listing](https://play.google.com/store/apps/details?id=com.atharvdange618.kaesu) is in closed testing, so only invited testers can install from it. Auth is Clerk with Google sign-in plus email code (D-013). Push goes through Expo Notifications server push, delivered by FCM on Android (D-020). The backend is an Express 5 API over SQLite, decided in D-012.
 
 ## V1 scope
 

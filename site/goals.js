@@ -39,6 +39,20 @@ document.addEventListener('click', (event) => {
   const path = link.pathname.toLowerCase();
   if (link.hostname === 'github.com' && path.includes('/kaesu/releases')) {
     goal('download_click', { placement: downloadPlacement(link) });
+    return;
+  }
+
+  if (
+    link.hostname === 'play.google.com' &&
+    path === '/store/apps/details' &&
+    new URLSearchParams(link.search).get('id') === 'com.atharvdange618.kaesu'
+  ) {
+    goal('play_click', { placement: downloadPlacement(link) });
+    return;
+  }
+
+  if (link.hostname === 'play.google.com' && path === '/apps/testing/com.atharvdange618.kaesu') {
+    goal('play_join_click', { placement: downloadPlacement(link) });
   }
 });
 

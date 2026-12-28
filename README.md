@@ -12,9 +12,11 @@ Website: **[kaesu.atharvdange.com](https://kaesu.atharvdange.com)**
 
 ## Get the app
 
-**[Download Kaesu v1.1.0](https://github.com/atharvdange618/Kaesu/releases/tag/v1.1.0)** from the Releases page. Kaesu runs on Android 7.0 and newer. A Google Play release is planned.
+**[Download Kaesu v1.1.0](https://github.com/atharvdange618/Kaesu/releases/tag/v1.1.0)** from the Releases page. Kaesu runs on Android 7.0 and newer.
 
 The release includes one APK with ARM64 and x86_64. If you installed v1.0.0 from GitHub, uninstall it before installing v1.1.0.
+
+Kaesu is also in **closed testing on [Google Play](https://play.google.com/store/apps/details?id=com.atharvdange618.kaesu)**. Invited testers [join the test](https://play.google.com/apps/testing/com.atharvdange618.kaesu) with the Google account on the tester list, then install from that listing. Google Play signs its builds with a different key, so uninstall a GitHub build before installing from Play.
 
 <p align="center">
   <img src="sign-in-screen.png" alt="Kaesu Android sign-in screen with an example grocery split and Google and email sign-in options" width="300" />
@@ -22,7 +24,7 @@ The release includes one APK with ARM64 and x86_64. If you installed v1.0.0 from
 
 ## Source and license
 
-The source is public so you can read what Kaesu does with your data before you trust it with a rent split. Kaesu is **source available**, not open source: you may audit it and build a copy for yourself, but you may not redistribute it, publish a fork, or use it commercially. Read the [Kaesu Source Available License](LICENSE). Official builds are currently available on this repository's Releases page.
+The source is public so you can read what Kaesu does with your data before you trust it with a rent split. Kaesu is **source available**, not open source: you may audit it and build a copy for yourself, but you may not redistribute it, publish a fork, or use it commercially. Read the [Kaesu Source Available License](LICENSE). Official builds are available on this repository's Releases page and, for invited testers, on [Google Play](https://play.google.com/store/apps/details?id=com.atharvdange618.kaesu).
 
 ## What Kaesu does
 
@@ -50,15 +52,15 @@ Currency is INR only, stored as integer paise everywhere. You make payments outs
 
 ## Tech stack
 
-| Layer    | Choice                                                                       |
-| -------- | ---------------------------------------------------------------------------- |
-| App      | Expo SDK 58, React Native, expo-router, TypeScript                           |
-| Auth     | Clerk with Google sign-in and email codes                                    |
-| API      | Node.js 22, Express 5, Zod, TypeScript                                       |
-| Database | SQLite through Drizzle ORM and better-sqlite3, single process                |
-| Push     | Expo Notifications delivered by FCM on Android                               |
-| Tests    | Vitest for app logic and API routes                                          |
-| Hosting  | Docker Compose for the API, Vercel for the website, GitHub Releases for APKs |
+| Layer    | Choice                                                                                                       |
+| -------- | ------------------------------------------------------------------------------------------------------------ |
+| App      | Expo SDK 58, React Native, expo-router, TypeScript                                                           |
+| Auth     | Clerk with Google sign-in and email codes                                                                    |
+| API      | Node.js 22, Express 5, Zod, TypeScript                                                                       |
+| Database | SQLite through Drizzle ORM and better-sqlite3, single process                                                |
+| Push     | Expo Notifications delivered by FCM on Android                                                               |
+| Tests    | Vitest for app logic and API routes                                                                          |
+| Hosting  | Docker Compose for the API, Vercel for the website, GitHub Releases for APKs, Google Play for closed testing |
 
 The ledger math lives in `shared/` and runs in both the app and the API, so the client and server agree on every split and transfer.
 

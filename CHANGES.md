@@ -1,5 +1,9 @@
 # Changelog
 
+## Google Play closed testing
+
+Kaesu is in closed testing on [Google Play](https://play.google.com/store/apps/details?id=com.atharvdange618.kaesu). Invited testers can install it from the listing after joining the test. The website and README now link to that listing.
+
 ## v1.1.0 (December 24, 2026)
 
 **v1.1.0** (Android version code **2**) is the second Kaesu release on GitHub Releases. It needs API migrations through `0009_account_deletion`.
